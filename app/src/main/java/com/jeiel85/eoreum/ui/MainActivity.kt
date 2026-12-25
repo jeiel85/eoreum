@@ -146,16 +146,16 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
             owed += passed * TICKS; var did = 0
             while (owed >= 1f) {
                 owed -= 1f; val d = q.tick(want[0]); did = did or d
+                // (Told tick by tick: two blocks can break within one frame.)
+                if (tell != null && d != 0) { if (d and BROKE != 0) tell("broke ${q.left} ${q.score}"); if (d and FISH_OUT != 0) tell("fish out"); if (d and FISH_GOT != 0) tell("fish got ${q.score}"); if (d and FISH_LOST != 0) tell("fish lost") }
                 if (d and (BROKE or CRACKED) != 0) { val i = q.struck; for (k in 0 until if (d and BROKE != 0) 7 else 3) shards += Shard((i % COLS + .2f + .6f * chance(i * 7 + k, 1)) * BLOCK_W, ICE_TOP + (i / COLS + .5f) * BLOCK_H, (chance(i * 7 + k, 2) - .5f) * 50f, -8f - chance(i * 7 + k, 3) * 30f, clock) }
             }
             if (shards.isNotEmpty()) shards.removeAll { clock - it.born > .5f }
             if (did != 0) {
                 if (did and PLANKED != 0) sound.plank()
                 if (did and WALL != 0) sound.wall()
-                if (did and BROKE != 0) { sound.broke(); tell?.invoke("broke ${q.left} ${q.score}") } else if (did and CRACKED != 0) sound.crack()
-                if (did and FISH_OUT != 0) tell?.invoke("fish out")
-                if (did and FISH_GOT != 0) { sound.fish(); tell?.invoke("fish got ${q.score}") }
-                if (did and FISH_LOST != 0) tell?.invoke("fish lost")
+                if (did and BROKE != 0) sound.broke() else if (did and CRACKED != 0) sound.crack()
+                if (did and FISH_GOT != 0) sound.fish()
                 if (did and CLEARED != 0) { marks[1] = clock; sound.cleared(); tell?.invoke("cleared ${q.sheet + 1} ${q.score}") }
                 if (did and OVER != 0) { marks[2] = clock; sound.end(); fresh = best.note(q.score, q.sheet); save(); tell?.invoke("over ${q.score} ${q.sheet} ${q.caught}") }
                 else if (did and DROPPED != 0) { sound.dropped(); tell?.invoke("dropped ${q.balls}") }
@@ -169,7 +169,7 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
     /** The finger let go: a resting snowball is sent off. */
     val let by rememberUpdatedState {
         val q = game
-        if (sheet == "" && !held && q.resting && !q.over && !q.cleared) { q.tick(want[0]); q.send(); sound.plank(); tell?.invoke("sent ${(q.plank * 10).toInt()}"); beat++ }
+        if (sheet == "" && !held && q.resting && !q.over && !q.cleared) { q.move(want[0]); q.send(); sound.plank(); tell?.invoke("sent ${(q.plank * 10).toInt()}"); beat++ }
     }
     fun again() { game = Game((System.nanoTime() % 100000).toInt() + 1); want[0] = Float.NaN; shards.clear(); marks[0] = -9f; shown = false; fresh = false; held = false; tell?.invoke("again"); beat++ }
 
@@ -180,6 +180,8 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
     Box(Modifier.fillMaxSize()) {
         val top = with(density) { WindowInsets.safeDrawing.getTop(this) + 60.dp.toPx() }; val foot = with(density) { WindowInsets.safeDrawing.getBottom(this).toFloat() }
         val edges by rememberUpdatedState(floatArrayOf(top, foot))
+        // (While a panel is up or the game is held, a touch beside the panel moves nothing: the plank would jump there when the game goes on.)
+        val live by rememberUpdatedState(sheet == "" && !held && !over)
         Canvas(
             Modifier.fillMaxSize()
                 // (The plank is dragged to the very sides: the lower part of the screen is kept from the system's edge gestures, as far as the system allows.)
@@ -189,12 +191,12 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         fun across(px: Float) = Lay(Size(size.width.toFloat(), size.height.toFloat()), edges[0], size.height - edges[1]).let { (px - it.left) / it.u }
-                        val down = awaitFirstDown(); want[0] = across(down.position.x); var lifted = false
+                        val down = awaitFirstDown(); if (live) want[0] = across(down.position.x); var lifted = false
                         while (true) {
                             val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             // (A touch that is taken away, by the system or another gesture, comes as lifted and already used: it is not a letting go.)
-                            if (!c.pressed) { lifted = !c.isConsumed; if (lifted) want[0] = across(c.position.x); break }
-                            want[0] = across(c.position.x); c.consume()
+                            if (!c.pressed) { lifted = !c.isConsumed; if (lifted && live) want[0] = across(c.position.x); break }
+                            if (live) want[0] = across(c.position.x); c.consume()
                         }
                         if (lifted) let()
                     }

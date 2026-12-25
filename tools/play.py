@@ -112,6 +112,13 @@ def start(fresh=False, seed=7):
 def px(across):
     """The place on the screen of a place across the field."""
     return log.box[0] + across * log.box[2] / 1000
+def left(since):
+    """The snowballs left, as the log makes them: each one dropped is one less, each sheet cleared gives one back, up to three."""
+    n = BALLS
+    for at, w in log.all:
+        if at >= since and w[0] == "dropped": n = int(w[1])
+        elif at >= since and w[0] == "sheet": n = min(BALLS, n + 1)
+    return n
 def drag(a, b, ms=700):
     """A finger put down at a place across the field, moved to another and lifted, low on the screen. Gives the log's "sent" line if the lift sent a snowball off."""
     t = time.time(); y = int(HIGH * .86); sh(f"input swipe {int(px(a))} {y} {int(px(b))} {y} {ms}"); return log.wait("sent", 3, t)
@@ -129,14 +136,14 @@ t0 = time.time(); g = start(); log.take()
 w = drag(30, 70); check(w is not None and abs(int(w[1]) / 10 - 70) <= 2, f"dragged to 70 across and let go, the snowball is sent from there: {w}"); sends = 1
 # Back while it is on its way holds the game: nothing happens until it is gone on with.
 time.sleep(.5); sh("input keyevent 4"); check(log.wait("held", 3, t0) is not None, "back holds the game"); check(lambda: (rink() or {}).get("panel") == "held", "and says so"); shot("3-held")
-log.take(.5); n = len(log.all); log.take(2.5); check(len(log.all) == n, f"held, nothing happens: {[x for a, x in log.all[n:]]}")
+log.take(2.5); n = max(k for k, (a, x) in enumerate(log.all) if x[0] == "held"); after = [x for a, x in log.all[n + 1:] if x[0] in HAPPENED]; check(not after, f"held, nothing happens after it: {after}")
 t = time.time(); tap(find("이어 하기")); check(log.wait("resumed", 3, t) is not None, "it goes on"); check(lambda: (lambda s: s is not None and s["panel"] is None)(rink()), "the panel is gone")
 # The plank is left where it is: sooner or later the snowball is dropped; sent off again each time, three are dropped and the game is over.
 deadline = time.time() + 420; away = False
 while not log.said("over", t0):
     check(time.time() < deadline, f"the game comes to an end with the plank left alone ({len(log.said('dropped', t0))} dropped)")
     if 1 + len(log.said("dropped", t0)) + len(log.said("sheet", t0)) > sends:
-        g = rink(); check(g is not None and g["balls"] == BALLS - len(log.said("dropped", t0)) + len(log.said("sheet", t0)) or len(log.said("sheet", t0)) > 0, f"a snowball dropped is one less: {g and g['balls']}")
+        g = rink(); check(g is not None and g["balls"] == left(t0), f"the snowballs left are what the log makes them ({left(t0)}): {g and g['balls']}")
         w = drag(50, 50); check(w is not None and abs(int(w[1]) / 10 - 50) <= 2, f"a touch sends the next one off: {w}"); sends += 1
         if not away:
             # Leaving the game while it is on its way holds it too.

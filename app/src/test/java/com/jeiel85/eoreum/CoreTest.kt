@@ -25,6 +25,8 @@ class CoreTest {
         repeat(50) { assertEquals(0, g.tick(20f)) }; assertEquals(20f, g.plank, 0f); assertEquals(20f, g.x, 0f); assertEquals(PLANK_Y - THICK / 2 - BALL, g.y, 0f)
         // The plank stays in the field; wanted nowhere, it stays where it is.
         g.tick(-50f); assertEquals(PLANK, g.plank, 0f); g.tick(500f); assertEquals(WIDE - PLANK, g.plank, 0f); g.tick(Float.NaN); assertEquals(WIDE - PLANK, g.plank, 0f)
+        // Moved without a tick: the plank and the resting snowball go, and no time goes by (a fish in the air stays where it is).
+        g.fish += Fish(50f, 90f); g.move(40f); assertEquals(40f, g.plank, 0f); assertEquals(40f, g.x, 0f); assertEquals(90f, g.fish[0].y, 0f); g.move(Float.NaN); assertEquals(40f, g.plank, 0f); g.fish.clear()
         for (seed in 1..20) { val s = Game(seed); s.send(); assertFalse(s.resting); assertEquals(SPEED, s.fast(), .01f); assertTrue(s.vy < -SPEED * .85f); assertTrue(abs(s.vx) > SPEED * .15f) }
         assertEquals("to either side", 2, (1..20).map { Game(it).also { s -> s.send() }.vx > 0 }.toSet().size)
     }
@@ -63,6 +65,11 @@ class CoreTest {
         // From the left, level with its side: sent back to the left, still going down.
         val s = Game(1); for (i in s.ice.indices) s.ice[i] = 0; s.ice[2 * COLS + 4] = 1; s.ice[0] = 1
         s.set(3.2f * BLOCK_W, ICE_TOP + 2.2f * BLOCK_H, 70f, 34.4f); assertEquals(BROKE, s.until(BROKE)); assertTrue(s.vx < 0f && s.vy > 0f); assertTrue(s.x < 4 * BLOCK_W)
+        // A corner struck is one knock, not two: a thick block alone but for one far away, its lower right corner met going up and to the left (as steeply aside as the plank's end sends it).
+        val k = Game(1); for (i in k.ice.indices) k.ice[i] = 0; k.ice[1 * COLS + 1] = 2; k.ice[5 * COLS + 7] = 1
+        k.set(29.7f, 34.38f, -67.5f, -39f); var knocks = 0; repeat(20) { if (k.tick(Float.NaN) and (CRACKED or BROKE) != 0) knocks++ }
+        assertEquals(1, knocks); assertEquals(1, k.ice[1 * COLS + 1]); assertEquals(1 * COLS + 1, k.struck); assertEquals(SPEED, k.fast(), .01f)
+        assertTrue("it goes away from the corner", (k.x - 2 * BLOCK_W) * k.vx + (k.y - (ICE_TOP + 2 * BLOCK_H)) * k.vy > 0f)
     }
 
     @Test fun `a fish falls out of its ice, and is caught on the plank or lost`() {

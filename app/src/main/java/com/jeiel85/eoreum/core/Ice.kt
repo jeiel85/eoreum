@@ -62,6 +62,9 @@ class Fish(val x: Float, var y: Float)
 /** A game: a snowball knocked up at the ice with a plank, sheet after sheet, until three snowballs are dropped. */
 class Game(seed: Int) {
     private val rng = Random(seed)
+    /** Ticks gone by, and at which of them a block was last knocked. */
+    private var age = 0
+    private var knocked = -99
     /** How many sheets are cleared, and for each place of the ice how many knocks it still takes (0: no ice) and whether a fish is in it. */
     var sheet = 0; private set
     val ice = IntArray(COLS * ROWS)
@@ -106,10 +109,13 @@ class Game(seed: Int) {
         val now = sqrt(vx * vx + vy * vy); if (now > 0f) { vx *= s / now; vy *= s / now }
     }
 
+    /** The plank put at a place across (NaN: left where it is), a resting snowball with it. No time goes by. */
+    fun move(to: Float) { if (over) return; if (!to.isNaN()) plank = to.coerceIn(PLANK, WIDE - PLANK); if (resting) x = plank }
+
     /** A tick, the plank wanted at a place across (NaN: where it is). Says what happened, added up. */
     fun tick(to: Float): Int {
         if (over) return 0
-        if (!to.isNaN()) plank = to.coerceIn(PLANK, WIDE - PLANK)
+        age++; move(to)
         var did = 0
         // Fish fall whether or not the snowball is on its way, and after the last block too.
         val each = fish.iterator()
@@ -149,9 +155,14 @@ class Game(seed: Int) {
             }
         }
         if (hit >= 0) {
-            // Turned back along the way it struck: mostly up and down, or mostly across.
-            if (abs(nx) > abs(ny)) vx = if (nx > 0f) abs(vx) else -abs(vx) else vy = if (ny > 0f) abs(vy) else -abs(vy)
-            x += nx * deep; y += ny * deep; trim(); struck = hit
+            // Turned back from the side or the corner it struck, if it was going into it.
+            val into = vx * nx + vy * ny
+            x += nx * deep; y += ny * deep
+            if (into < 0f) { vx -= 2 * into * nx; vy -= 2 * into * ny; trim() }
+        }
+        // (One strike is one knock: a block touched again straight after, as can happen at a corner, is not knocked twice.)
+        if (hit >= 0 && (hit != struck || age - knocked > 6)) {
+            struck = hit; knocked = age
             if (--ice[hit] == 0) {
                 score += 10; did = did or BROKE
                 if (fishy[hit]) { fishy[hit] = false; fish += Fish((hit % COLS + .5f) * BLOCK_W, ICE_TOP + (hit / COLS + .5f) * BLOCK_H); did = did or FISH_OUT }
