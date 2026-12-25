@@ -127,6 +127,8 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
     // (The game is not something Compose watches: whatever changes what is shown as words counts `beat` up, and it is read here, after it.)
     val g = beat.let { game }
     val over = g.over; val flying = !over && !g.resting
+    // (What is said of it is taken out here, as numbers: a description that only held the game itself would be taken for unchanged, and what is read out would stay as it was.)
+    val icy = g.left; val balls = g.balls; val score = g.score
     val number = remember(measurer, density, g.sheet) { measurer.measure("얼음 ${g.sheet + 1}", TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold)) }
     val still = sheet != "" || !awake || frozen || held || (over && shown)
 
@@ -187,7 +189,7 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
                 // (The plank is dragged to the very sides: the lower part of the screen is kept from the system's edge gestures, as far as the system allows.)
                 .systemGestureExclusion { c -> with(density) { Rect(0f, c.size.height - foot - 200.dp.toPx(), c.size.width.toFloat(), c.size.height - foot) } }
                 .then(if (tell == null) Modifier else Modifier.onGloballyPositioned { c -> c.boundsInWindow().let { b -> Lay(b.size, top, b.height - foot).let { tell("field ${(b.left + it.left).toInt()} ${(b.top + it.upper).toInt()} ${(it.u * 1000).toInt()} ${b.width.toInt()}") } } })
-                .semantics { contentDescription = "얼음판. 남은 얼음 ${g.left}개" }
+                .semantics { contentDescription = "얼음판. 남은 얼음 ${icy}개" }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         fun across(px: Float) = Lay(Size(size.width.toFloat(), size.height.toFloat()), edges[0], size.height - edges[1]).let { (px - it.left) / it.u }
@@ -206,8 +208,8 @@ fun Rink(best: Best, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val narrow = maxWidth < 380.dp
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("눈덩이 ${g.balls}", Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = "남은 눈덩이 ${g.balls}개" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SNOW, maxLines = 1, softWrap = false)
-                Text("${g.score}점", Modifier.padding(start = 10.dp).semantics { contentDescription = "점수 ${g.score}" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SNOW, maxLines = 1, softWrap = false)
+                Text("눈덩이 $balls", Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = "남은 눈덩이 ${balls}개" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SNOW, maxLines = 1, softWrap = false)
+                Text("${score}점", Modifier.padding(start = 10.dp).semantics { contentDescription = "점수 $score" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SNOW, maxLines = 1, softWrap = false)
                 Text(if (narrow) "" else "얼음 ${g.sheet + 1}", Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SNOW.copy(alpha = .8f), maxLines = 1, softWrap = false, textAlign = TextAlign.End)
                 if (flying && !held) Round(Icons.Outlined.Pause, "잠깐 멈춤") { hold() }
                 Round(Icons.AutoMirrored.Outlined.HelpOutline, "놀이 방법") { hold(); sheet = "rules" }
