@@ -127,4 +127,17 @@ class CoreTest {
         assertEquals(best.log, Best(best.log).log); assertEquals("1;0;0;3", Best("1;0;0;3").log)
         for (wrong in listOf("", "2;350;2;4", "1;350;2", "1;350;2;4;1", "1;x;2;4", "1;-10;2;4", "1;355;2;4", "1;150;2;4", "1;350;2;0")) assertEquals(wrong, "1;0;0;0", Best(wrong).log)
     }
+
+    @Test fun `a full-screen ad comes only after two games, and not again for a while`() {
+        val b = Breaks(first = 2, apart = 150)
+        assertFalse("not when the game is opened", b.due(0)); b.finished(); assertFalse("not after the first game", b.due(60))
+        b.finished(); assertTrue("after the second", b.due(120)); assertTrue("asking does not use it up", b.due(121))
+        b.shown(121); assertFalse(b.due(122)); b.finished(); assertFalse("not sooner than two and a half minutes after the last", b.due(270)); assertTrue(b.due(271))
+        b.shown(271); assertFalse(b.due(300)); assertTrue(b.due(500))
+        assertTrue("games count, not asking", Breaks(1, 0).also { it.finished() }.due(0)); assertFalse(Breaks(1, 0).due(999))
+    }
+
+    @Test fun `the best can be wiped`() {
+        val b = Best("1;1240;2;3"); assertEquals(1240, b.most); b.wipe(); assertEquals("1;0;0;0", b.log); assertFalse("a first game after it beats nothing", b.note(50, 0)); assertEquals("1;50;0;1", b.log)
+    }
 }

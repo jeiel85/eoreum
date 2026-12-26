@@ -50,8 +50,20 @@ class Lay(val size: Size, val top: Float, val bottom: Float) {
 /** What moves besides the game itself: the time in seconds, and when the sheet's number was last shown. */
 class Look(val time: Float, val wordAt: Float)
 
-private fun DrawScope.picture(im: ImageBitmap, left: Float, top: Float, wide: Float, high: Float, alpha: Float = 1f) =
+internal fun DrawScope.picture(im: ImageBitmap, left: Float, top: Float, wide: Float, high: Float, alpha: Float = 1f) =
     drawImage(im, IntOffset.Zero, IntSize(im.width, im.height), IntOffset(left.toInt(), top.toInt()), IntSize(wide.toInt().coerceAtLeast(1), high.toInt().coerceAtLeast(1)), alpha = alpha)
+
+/** A block of ice: a thick one is darker, and shows a crack once it has been knocked; a fish shows through its block. `u` is a hundredth of the field's width, which edges and lines are measured by. */
+fun DrawScope.block(o: Offset, s: Size, u: Float, hard: Boolean, cracked: Boolean = false, fish: ImageBitmap? = null) {
+    drawRoundRect(Brush.verticalGradient(if (hard) listOf(HARD, HARD_LOW) else listOf(ICE, ICE_LOW), o.y, o.y + s.height), o, s, CornerRadius(u * .9f))
+    if (hard) drawRoundRect(Color.White.copy(alpha = .45f), o + Offset(u * .45f, u * .45f), Size(s.width - u * .9f, s.height - u * .9f), CornerRadius(u * .6f), style = Stroke(u * .3f))
+    if (fish != null) { val w = s.width * .66f; val h = w * fish.height / fish.width; picture(fish, o.x + (s.width - w) / 2, o.y + (s.height - h) / 2, w, h, .6f) }
+    drawRoundRect(Color.White.copy(alpha = .6f), o + Offset(u * .9f, u * .7f), Size(s.width * .38f, u * .5f), CornerRadius(u * .25f))
+    if (cracked) {
+        val p = Path().apply { moveTo(o.x + s.width * .28f, o.y + u * .2f); lineTo(o.x + s.width * .46f, o.y + s.height * .45f); lineTo(o.x + s.width * .36f, o.y + s.height * .62f); lineTo(o.x + s.width * .58f, o.y + s.height - u * .2f); moveTo(o.x + s.width * .46f, o.y + s.height * .45f); lineTo(o.x + s.width * .76f, o.y + s.height * .3f) }
+        drawPath(p, Color.White.copy(alpha = .95f), style = Stroke(u * .3f, cap = StrokeCap.Round))
+    }
+}
 
 /** The rink: the night, the ledge and the ice, what falls, the penguin under its plank and the snowball. `word` is the sheet's number, shown for a moment when a sheet begins. */
 fun DrawScope.rink(art: Art, game: Game, shards: List<Shard>, look: Look, word: TextLayoutResult, top: Float, bottom: Float) {
@@ -70,14 +82,7 @@ fun DrawScope.rink(art: Art, game: Game, shards: List<Shard>, look: Look, word: 
     for (r in 0 until ROWS) for (c in 0 until COLS) {
         val i = r * COLS + c; if (game.ice[i] == 0) continue
         val o = Offset(lay.x(c * BLOCK_W) + u * .35f, lay.y(ICE_TOP + r * BLOCK_H) + u * .35f); val s = Size(BLOCK_W * u - u * .7f, BLOCK_H * u - u * .7f); val hard = rows[r][c] == 'O'
-        drawRoundRect(Brush.verticalGradient(if (hard) listOf(HARD, HARD_LOW) else listOf(ICE, ICE_LOW), o.y, o.y + s.height), o, s, CornerRadius(u * .9f))
-        if (hard) drawRoundRect(Color.White.copy(alpha = .45f), o + Offset(u * .45f, u * .45f), Size(s.width - u * .9f, s.height - u * .9f), CornerRadius(u * .6f), style = Stroke(u * .3f))
-        if (game.fishy[i]) { val w = s.width * .66f; val h = w * art.fish.height / art.fish.width; picture(art.fish, o.x + (s.width - w) / 2, o.y + (s.height - h) / 2, w, h, .6f) }
-        drawRoundRect(Color.White.copy(alpha = .6f), o + Offset(u * .9f, u * .7f), Size(s.width * .38f, u * .5f), CornerRadius(u * .25f))
-        if (hard && game.ice[i] == 1) {
-            val p = Path().apply { moveTo(o.x + s.width * .28f, o.y + u * .2f); lineTo(o.x + s.width * .46f, o.y + s.height * .45f); lineTo(o.x + s.width * .36f, o.y + s.height * .62f); lineTo(o.x + s.width * .58f, o.y + s.height - u * .2f); moveTo(o.x + s.width * .46f, o.y + s.height * .45f); lineTo(o.x + s.width * .76f, o.y + s.height * .3f) }
-            drawPath(p, Color.White.copy(alpha = .95f), style = Stroke(u * .3f, cap = StrokeCap.Round))
-        }
+        block(o, s, u, hard, hard && game.ice[i] == 1, if (game.fishy[i]) art.fish else null)
     }
     for (s in shards) { val age = look.time - s.born; if (age < 0f || age > .5f) continue; val at = Offset(lay.x(s.x + s.vx * age), lay.y(s.y + s.vy * age + 90f * age * age)); rotate(age * 500f + s.vx * 9f, at) { drawRect(Color.White.copy(alpha = .9f * (1f - age / .5f)), at - Offset(u * .55f, u * .55f), Size(u * 1.1f, u * 1.1f)) } }
     // A fish falls head first, wriggling.

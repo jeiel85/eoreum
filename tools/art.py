@@ -26,6 +26,9 @@ def cut(name, longest, square=False, solid=.04):
     print(f"{name}: ground #{int(ground[0]):02X}{int(ground[1]):02X}{int(ground[2]):02X}, {im.size}, {out.stat().st_size // 1024} KB"); return im
 
 made = [cut("penguin", 520), cut("snowball", 160, square=True), cut("fish", 220)]
+# The picture behind the title screen: as it is, only smaller.
+title = Image.open(ART / "title.png").convert("RGB").resize((800, 1200), Image.LANCZOS); out = RES / "title.webp"; title.save(out, "WEBP", quality=84, method=6)
+print(f"title: {out.stat().st_size // 1024} KB")
 if "--preview" in sys.argv:
     # Laid on a light and on a dark ground, to see the cut edges.
     sheet = Image.new("RGB", (1900, 900), "#F6E7C8"); sheet.paste(Image.new("RGB", (1900, 450), "#1E2248"), (0, 450))

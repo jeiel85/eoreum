@@ -189,6 +189,9 @@ class Best(saved: String = "") {
         if (p.size == 4 && p[0] == 1 && p.all { it != null && it >= 0 } && p[1]!! <= 9_999_990 && p[1]!! % 10 == 0 && p[2]!! <= 9_999 && p[1]!! >= p[2]!! * 100 && (p[3]!! > 0 || (p[1] == 0 && p[2] == 0))) { most = p[1]!!; sheets = p[2]!!; games = p[3]!! }
     }
 
+    /** Forgets everything. */
+    fun wipe() { most = 0; sheets = 0; games = 0 }
+
     /** Writes a finished game down. Says whether it beat the best score that was there. */
     fun note(score: Int, cleared: Int): Boolean { val beat = games > 0 && score > most; games++; most = max(most, score); sheets = max(sheets, cleared); return beat }
 
