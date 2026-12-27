@@ -1,2 +1,3 @@
 Fixed some sound effects that stayed silent the first time they played after opening the app.
 Fixed what happened when the ad button was pressed twice in a row.
+Fixed a snowball being thrown when a finger slipped on the stomp button.

@@ -91,17 +91,20 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     }
 
     // Touch: places are in cells, y up.
+    /** The finger that is down points at something (and did not come down on the boots). */
+    private var aiming = false
     fun touch(x: Float, y: Float): Boolean {
+        aiming = false
         if (hypot(x - buttonX, y - buttonY) < 1.5f && (run.phase == Phase.AIM || run.phase == Phase.FLY)) { if (run.stomp()) { jump = 1f; feel.sound("stomp"); feel.knock(60, 1f) } else feel.sound("no", .5f); return true }
-        drag(x, y); return true
+        aiming = true; drag(x, y); return true
     }
     fun drag(x: Float, y: Float) {
-        if (run.phase != Phase.AIM || run.top != run.goal) { aim = Float.NaN; return }
+        if (!aiming || run.phase != Phase.AIM || run.top != run.goal) { aim = Float.NaN; return }
         val was = aim
         aim = if (y < -.6f) Float.NaN else MathUtils.atan2(x - run.stand, max(.3f, y))
         if (!aim.isNaN()) { way = run.trace(aim, 2.6f); if (was.isNaN() || abs(was - aim) > .035f) { feel.sound("aim", .12f, 1f + abs(aim) * .2f) } }
     }
-    fun lift() { if (!aim.isNaN()) { if (run.fire(aim)) { pose = 2; posed = 0f }; aim = Float.NaN } }
+    fun lift() { aiming = false; if (!aim.isNaN()) { if (run.fire(aim)) { pose = 2; posed = 0f }; aim = Float.NaN } }
     val buttonX get() = cam.viewportWidth / 2 + WHOLE / 2 - 1.75f
     private var lowGap = 0f
     val buttonY get() = low + 1.45f + lowGap * .6f

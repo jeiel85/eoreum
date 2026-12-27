@@ -40,7 +40,7 @@ fun main(args: Array<String>) {
                 if (run.phase == Phase.AIM && run.top == run.goal) {
                     if (held == 0f) best = look(run)
                     held += 1f / 60; val f = (held / .6f).coerceAtMost(1f); val a = best * f + (1 - f) * -best * .4f
-                    field.drag(run.stand + kotlin.math.sin(a) * 8, kotlin.math.cos(a) * 8); if (held > .9f) { field.lift(); held = 0f }
+                    field.touch(run.stand + kotlin.math.sin(a) * 8, kotlin.math.cos(a) * 8); if (held > .9f) { field.lift(); held = 0f }
                 }
                 if (run.ready && run.phase == Phase.FLY) field.touch(field.buttonX, field.buttonY)
                 buffer.begin(); game.render()
@@ -71,7 +71,7 @@ private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
             shot("logo", .7f); wait(1.5f); shot("title")
             for (o in listOf(Over.CAMP, Over.MUSEUM, Over.SETTINGS, Over.HOW, Over.CREDITS)) { game.show(o); shot(o.name.lowercase(), .3f) }
             game.show(Over.NONE); game.ui.tap("게임 시작"); wait(.3f); game.start(); val run = game.field!!.run; val f = game.field!!
-            fun throwing(until: Phase): Boolean { var k = 0; while (run.phase != until && k++ < 60) { while (run.phase == Phase.AIM && run.top != run.goal) wait(.02f); if (run.phase == Phase.AIM) { val a = if (until == Phase.CLEAR) look(run) else 1.4f; f.drag(run.stand + kotlin.math.sin(a) * 8, kotlin.math.cos(a) * 8); f.lift() }; var t = 0f; while ((run.phase == Phase.FLY || run.phase == Phase.FREED) && t < 20f) { wait(.05f); t += .05f }; if (game.over == Over.CARDS || game.over == Over.CRUSHED) break }; return run.phase == until }
+            fun throwing(until: Phase): Boolean { var k = 0; while (run.phase != until && k++ < 60) { while (run.phase == Phase.AIM && run.top != run.goal) wait(.02f); if (run.phase == Phase.AIM) { val a = if (until == Phase.CLEAR) look(run) else 1.4f; f.touch(run.stand + kotlin.math.sin(a) * 8, kotlin.math.cos(a) * 8); f.lift() }; var t = 0f; while ((run.phase == Phase.FLY || run.phase == Phase.FREED) && t < 20f) { wait(.05f); t += .05f }; if (game.over == Over.CARDS || game.over == Over.CRUSHED) break }; return run.phase == until }
             throwing(Phase.CLEAR); shot("cards", 2.4f); game.ui.tap(game.ui.places.split("|").map { it.substringBefore(":") }.first { it != "멈춤" }); wait(1f); game.show(Over.PAUSE); shot("pause", .3f); game.show(Over.NONE)
             throwing(Phase.CRUSHED); shot("crushed", 2f); game.ui.tap("끝내기"); shot("result", 1.4f); println("$n pages"); buffer.dispose(); Gdx.app.exit()
         }

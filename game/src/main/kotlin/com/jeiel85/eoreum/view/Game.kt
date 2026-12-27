@@ -76,14 +76,14 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             private fun out(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return field!!.cam.unproject(v) }
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
-                if (still > 0f) return true
+                host.tell("touch $x,$y"); if (still > 0f) return true
                 if (pointer != 0) return true
                 if (place == Place.LOGO) { if (waiting.isEmpty()) go(Place.TITLE); return true }
                 onField = !at(x, y).let { ui.down(it.x, it.y) } && place == Place.PLAY && over == Over.NONE
                 if (onField) out(x, y).let { field?.touch(it.x, it.y) }; return true
             }
             override fun touchDragged(x: Int, y: Int, pointer: Int): Boolean { if (pointer == 0 && onField) out(x, y).let { field?.drag(it.x, it.y) }; return true }
-            override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer == 0) { if (onField) field?.lift() else at(x, y).let { ui.up(it.x, it.y) }; onField = false }; return true }
+            override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer == 0) { if (onField) { out(x, y).let { field?.drag(it.x, it.y) }; field?.lift() } else at(x, y).let { ui.up(it.x, it.y) }; onField = false }; return true }
             override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { if (still <= 0f) back(); return true }; return false }
         }
     }
