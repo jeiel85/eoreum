@@ -71,6 +71,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
     var phase = Phase.AIM; private set
     var stage = 0; private set
     lateinit var ice: Glacier; private set
+    var mood = Mood.PLAIN; private set
     /** Where row 0 of the glacier is, and where it is on its way to. */
     var top = 0f; private set
     var goal = 0f; private set
@@ -110,7 +111,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
 
     fun next() {
         stage++
-        ice = carve(stage, rng)
+        mood = Mood.of(stage, rng); ice = carve(stage, rng, mood)
         top = -(ice.rows - Rules.SHOWN).toFloat(); goal = top
         balls.clear(); lances.clear(); pieces.clear()
         throws = 0; combo = 0; wave = -1f; phase = Phase.AIM; waiting = 0; plusThen = plus; fishThen = fish
@@ -467,7 +468,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
 
     fun copy(): Run {
         val o = Run(0, deck.copy(), gear)
-        o.rng = Random(rng.nextInt()); o.stage = stage; o.ice = ice.copy(); o.top = top; o.goal = goal; o.stand = stand; o.count = count; o.plus = plus
+        o.rng = Random(rng.nextInt()); o.stage = stage; o.mood = mood; o.ice = ice.copy(); o.top = top; o.goal = goal; o.stand = stand; o.count = count; o.plus = plus
         o.gauge = gauge; o.throws = throws; o.score = score; o.phase = phase; o.fish = fish; o.hits = hits
         return o
     }

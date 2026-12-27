@@ -13,6 +13,7 @@ import com.jeiel85.eoreum.core.Ball
 import com.jeiel85.eoreum.core.Event
 import com.jeiel85.eoreum.core.Item
 import com.jeiel85.eoreum.core.Kind
+import com.jeiel85.eoreum.core.Mood
 import com.jeiel85.eoreum.core.Phase
 import com.jeiel85.eoreum.core.Piece
 import com.jeiel85.eoreum.core.Rules
@@ -77,6 +78,8 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     private var topGap = 0f
     /** A new glacier, or the old one pushed back: what flew about is gone. */
     fun calm() { bits.clear(); zaps.clear(); rings.clear(); since = 0f; slow = 0f; stop = 0f }
+    /** Says what kind of glacier has come, if it is not a plain one. */
+    fun greet() { val m = run.mood; if (m != Mood.PLAIN) { bits.word(Words.name(m), WHOLE / 2, 5.6f, 1.25f, Ink.APRICOT, 2f); if (m.picks > 1) bits.word("카드 ${m.picks}장", WHOLE / 2, 4.3f, .7f, Ink.SNOW, 2f); feel.sound("ready", .7f) } }
     /** Seconds since the stage was won or lost; panels wait for it. */
     var since = 0f; private set
 
@@ -288,6 +291,7 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .92f); kit.batch.draw(kit.fade, left - 1, high - 4.2f, vw + 2, 4.2f)
         kit.write("%,d".format((shown + .5f).toInt()), WHOLE / 2, top - .95f, 1.25f + tally * .06f, px, Ink.SNOW, shade = Ink.NIGHT)
         kit.write("빙하 ${run.stage}", max(left + .45f, .25f), top - .9f, .72f, px, Ink.APRICOT, Align.left, shade = Ink.NIGHT)
+        if (run.mood != Mood.PLAIN) kit.write(Words.name(run.mood), max(left + .45f, .25f), top - 1.6f, .46f, px, Ink.SNOW, Align.left, big = false)
         if (!taught && run.stage == 1 && run.phase == Phase.AIM && run.throws < 2) {
             val a = .75f + .25f * sin(time * 4f); kit.plate(1.1f, 5.1f, WHOLE - 2.2f, 1.25f, .3f, Ink.NIGHT, .78f)
             kit.write(if (run.throws == 0) "끌어서 겨누고 놓으면 던져요" else "하얗게 금 간 목을 끊어 보세요", WHOLE / 2, 5.72f, .56f, px, Ink.SNOW, big = false, alpha = a, within = WHOLE - 2.8f)

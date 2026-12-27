@@ -8,6 +8,7 @@ import com.jeiel85.eoreum.core.Fusion
 import com.jeiel85.eoreum.core.FUSE_AT
 import com.jeiel85.eoreum.core.Glacier
 import com.jeiel85.eoreum.core.Kind
+import com.jeiel85.eoreum.core.Mood
 import com.jeiel85.eoreum.core.Phase
 import com.jeiel85.eoreum.core.Pick
 import com.jeiel85.eoreum.core.Rules
@@ -31,7 +32,7 @@ class RulesTest {
 
     @Test fun `every glacier hangs together and holds a find`() {
         for (stage in 1..60) repeat(6) { n ->
-            val g = carve(stage, Random(stage * 100 + n))
+            val g = carve(stage, Random(stage * 100 + n), Mood.entries[n % Mood.entries.size])
             assertTrue("stage $stage: something hangs on nothing", g.loose().isEmpty())
             assertEquals("stage $stage", 12, g.kind.count { it == Kind.FIND })
             assertTrue(g.rows >= Rules.SHOWN)

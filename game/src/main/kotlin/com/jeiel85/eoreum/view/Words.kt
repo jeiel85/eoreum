@@ -3,10 +3,12 @@ package com.jeiel85.eoreum.view
 import com.jeiel85.eoreum.core.Card
 import com.jeiel85.eoreum.core.Fusion
 import com.jeiel85.eoreum.core.Gear
+import com.jeiel85.eoreum.core.Mood
 
 /** What things are called and what they do, as the player reads it. */
 object Words {
     val finds = listOf("새끼 매머드", "검치호 새끼", "경비행기", "보물 상자", "티라노사우루스 머리뼈", "잠수정", "바이킹 배", "도도새", "그랜드 피아노", "증기 기관차", "암모나이트", "고철 로봇", "털코뿔소", "이층 버스", "대왕오징어", "축음기", "비행접시", "눈사람 임금님")
+    fun name(m: Mood) = when (m) { Mood.PLAIN -> ""; Mood.BOMBS -> "폭약 창고"; Mood.FISH -> "물고기 떼"; Mood.OLD -> "묵은 빙하"; Mood.LONG -> "큰 빙하" }
     fun name(c: Card) = when (c) {
         Card.MORE -> "눈덩이 더"; Card.POWER -> "센 팔"; Card.BIG -> "왕눈덩이"; Card.SPLIT -> "갈라지기"; Card.BOLT -> "번개"; Card.BLAST -> "폭발"; Card.CRACK -> "번지는 금"
         Card.HEAVY -> "무거운 얼음"; Card.STOMP -> "발구르기"; Card.BOUNCE -> "되튀기"; Card.ICICLE -> "고드름"; Card.HOT -> "불덩이"

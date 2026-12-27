@@ -14,9 +14,13 @@ import com.jeiel85.eoreum.view.Game
 import com.jeiel85.eoreum.view.Over
 import java.util.zip.Deflater
 
+private val SIZE = (System.getenv("SIZE") ?: "540x1200").split("x").map { it.toInt() }
+private val WIDE = SIZE[0]
+private val TALL = SIZE[1]
+
 /**
  * No words: the game in a window. "film <folder> <seed> <from> <until> <every> [stage]": the game plays itself without a window,
- * and what is seen between two moments (in seconds) is saved every so many seconds, 540x1200 each.
+ * and what is seen between two moments (in seconds) is saved every so many seconds, 540x1200 each (or as large as SIZE=1080x1920 in the environment says).
  */
 fun main(args: Array<String>) {
     val config = Lwjgl3ApplicationConfiguration(); config.setTitle("얼음 깨기")
@@ -24,12 +28,12 @@ fun main(args: Array<String>) {
     if (args[0] == "pages") { pages(args[1], config); return }
     val out = args[1]; val from = args[3].toFloat(); val until = args[4].toFloat(); val every = args[5].toFloat(); val stage = args.getOrNull(6)?.toInt() ?: 1
     config.setInitialVisible(false); config.setWindowedMode(270, 600); config.disableAudio(true)
-    val game = Game(Bare()).also { it.seed = args[2].toInt(); it.tick = 1f / 60; it.wide = 540; it.tall = 1200 }
+    val game = Game(Bare()).also { it.seed = args[2].toInt(); it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
             game.start(); val field = game.field!!; val run = field.run
             repeat(stage - 1) { run.deck.take(run.offer().first()); run.next() }
-            val buffer = FrameBuffer(Pixmap.Format.RGBA8888, 540, 1200, false); var t = 0f; var next = from; var held = 0f; var n = 0; var best = 0f
+            val buffer = FrameBuffer(Pixmap.Format.RGBA8888, WIDE, TALL, false); var t = 0f; var next = from; var held = 0f; var n = 0; var best = 0f
             while (t < until) {
                 // A hand that looks before it throws.
                 if (run.phase == Phase.AIM && run.top == run.goal) {
@@ -39,7 +43,7 @@ fun main(args: Array<String>) {
                 }
                 if (run.ready && run.phase == Phase.FLY) field.touch(field.buttonX, field.buttonY)
                 buffer.begin(); game.render()
-                if (t >= next) { next += every; val p = Pixmap.createFromFrameBuffer(0, 0, 540, 1200); PixmapIO.writePNG(FileHandle("$out/%03d.png".format(n++)), p, Deflater.BEST_SPEED, true); p.dispose() }
+                if (t >= next) { next += every; val p = Pixmap.createFromFrameBuffer(0, 0, WIDE, TALL); PixmapIO.writePNG(FileHandle("$out/%03d.png".format(n++)), p, Deflater.BEST_SPEED, true); p.dispose() }
                 buffer.end(); t += 1f / 60
             }
             println("$n pictures, stage ${run.stage}, score ${run.score}, ${run.phase}, biggest ${run.bestDrop}"); buffer.dispose(); Gdx.app.exit()
@@ -57,12 +61,12 @@ private fun look(run: com.jeiel85.eoreum.core.Run): Float {
 private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
     config.setInitialVisible(false); config.setWindowedMode(270, 600); config.disableAudio(true)
     val host = Bare("0.3.0").also { it.write("save", "2;48210;9;6;512;3,2,1,0,1;2,1,1,0,3,0,1,0,0,1,0,0,0,0,0,0,0,0") }
-    val game = Game(host).also { it.tick = 1f / 60; it.wide = 540; it.tall = 1200; it.seed = 11 }
+    val game = Game(host).also { it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL; it.seed = 11 }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
-            val buffer = FrameBuffer(Pixmap.Format.RGBA8888, 540, 1200, false); var n = 0
+            val buffer = FrameBuffer(Pixmap.Format.RGBA8888, WIDE, TALL, false); var n = 0
             fun wait(s: Float) { var t = 0f; buffer.begin(); while (t < s) { game.render(); t += 1f / 60 }; buffer.end() }
-            fun shot(name: String, after: Float = 1f) { wait(after); buffer.begin(); val p = Pixmap.createFromFrameBuffer(0, 0, 540, 1200); buffer.end(); PixmapIO.writePNG(FileHandle("$out/%02d-$name.png".format(n++)), p, Deflater.BEST_SPEED, true); p.dispose() }
+            fun shot(name: String, after: Float = 1f) { wait(after); buffer.begin(); val p = Pixmap.createFromFrameBuffer(0, 0, WIDE, TALL); buffer.end(); PixmapIO.writePNG(FileHandle("$out/%02d-$name.png".format(n++)), p, Deflater.BEST_SPEED, true); p.dispose() }
             shot("logo", .7f); wait(1.5f); shot("title")
             for (o in listOf(Over.CAMP, Over.MUSEUM, Over.SETTINGS, Over.HOW, Over.CREDITS)) { game.show(o); shot(o.name.lowercase(), .3f) }
             game.show(Over.NONE); game.ui.tap("게임 시작"); wait(.3f); game.start(); val run = game.field!!.run; val f = game.field!!

@@ -40,12 +40,18 @@ class Glacier(val rows: Int) {
     }
 }
 
+/** What kind of glacier it is. `picks` is how many cards it is worth. */
+enum class Mood(val picks: Int) {
+    PLAIN(1), /** Full of dynamite. */ BOMBS(1), /** Full of fish. */ FISH(1), /** Hard old ice, worth two cards. */ OLD(2), /** Five lumps one under another, worth two cards: every fifth glacier. */ LONG(2);
+    companion object { fun of(stage: Int, rng: Random) = if (stage % 5 == 0) LONG else if (stage < 3 || rng.nextInt(5) > 1) PLAIN else listOf(BOMBS, FISH, OLD)[rng.nextInt(3)] }
+}
+
 /**
  * Carves the glacier of a stage: lumps hung one under another on narrow necks. A lump leaves room at one side at least,
  * so that a banked throw can get behind it and at the neck. The find of the stage is frozen into the lump at the top.
  */
-fun carve(stage: Int, rng: Random): Glacier {
-    val lumps = if (stage == 1) 2 else 3 + (stage / 5).coerceAtMost(1)
+fun carve(stage: Int, rng: Random, mood: Mood = Mood.PLAIN): Glacier {
+    val lumps = if (stage == 1) 2 else if (mood == Mood.LONG) 5 else 3
     class Lump(val left: Int, val right: Int, val high: Int, val neck: Int, val neckWide: Int, val neckHigh: Int, val shape: Int)
     val list = ArrayList<Lump>()
     var side = rng.nextInt(2)
@@ -64,7 +70,7 @@ fun carve(stage: Int, rng: Random): Glacier {
     }
     val rows = 2 + list.sumOf { it.high + it.neckHigh }
     val g = Glacier(rows)
-    val hard = (.1f + stage * .02f).coerceAtMost(.4f)
+    val hard = if (mood == Mood.OLD) .7f else (.1f + stage * .02f).coerceAtMost(.4f)
     for (r in 0..1) for (c in 0 until COLS) if (r == 0 || rng.nextInt(4) > 0) g.put(c, r, Kind.DEEP, stage)
     var r = 2
     for ((n, l) in list.withIndex()) {
@@ -108,10 +114,10 @@ fun carve(stage: Int, rng: Random): Glacier {
                 }
             }
         }
-        drop(Item.BOMB, if (stage == 1) 0 else 1 + rng.nextInt(2))
+        drop(Item.BOMB, if (stage == 1) 0 else 1 + rng.nextInt(2) + if (mood == Mood.BOMBS) 4 else 0)
         drop(Item.SPLIT, 1 + rng.nextInt(2))
         if (n == lumps / 2) drop(Item.PLUS, 1)
-        drop(Item.FISH, 2 + rng.nextInt(3))
+        drop(Item.FISH, 2 + rng.nextInt(3) + if (mood == Mood.FISH) 6 else 0)
         if (stage >= 3) drop(Item.RAY, rng.nextInt(2))
     }
     // Whatever the carving left hanging in the air is not part of the glacier.

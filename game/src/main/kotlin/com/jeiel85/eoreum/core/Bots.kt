@@ -37,7 +37,8 @@ fun play(bot: Bot, seed: Int, most: Int = 40): Played {
         }
         if (run.phase == Phase.CRUSHED) break
         cleared++
-        run.deck.take(run.offer().let { o -> o.firstOrNull { it is Pick.Fuse } ?: o[rng.nextInt(o.size)] }); run.next(); t += 2.5f
+        repeat(run.mood.picks) { run.deck.take(run.offer().let { o -> o.firstOrNull { it is Pick.Fuse } ?: o[rng.nextInt(o.size)] }); t += 2.5f }
+        run.next()
     }
     return Played(cleared, throws.toDouble() / (cleared + 1), t.toDouble(), drops.average().takeIf { !it.isNaN() } ?: 0.0, run.bestDrop, run.count, run.score)
 }

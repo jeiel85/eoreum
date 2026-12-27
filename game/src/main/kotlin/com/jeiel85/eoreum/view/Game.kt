@@ -49,6 +49,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var taken = -1
     private var takenFor = 0f
     private var rerolled = false
+    /** Cards still to be picked for this glacier. */
+    private var picks = 1
     private var revived = false
     private var fresh = false
     private var beat = false
@@ -116,7 +118,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         if (place == Place.PLAY && f != null) {
             if (over == Over.NONE || over == Over.CARDS || over == Over.CRUSHED) f.step(dt)
             f.draw()
-            if (over == Over.NONE && f.run.phase == Phase.CLEAR && f.since > 1.15f) { fresh = save.dig(f.what); save.earn(f.run.haul); cards = f.run.offer(); taken = -1; keep(); show(Over.CARDS); ears.sound("card") }
+            if (over == Over.NONE && f.run.phase == Phase.CLEAR && f.since > 1.15f) { fresh = save.dig(f.what); save.earn(f.run.haul); cards = f.run.offer(); picks = f.run.mood.picks; taken = -1; keep(); show(Over.CARDS); ears.sound("card") }
             if (over == Over.NONE && f.run.phase == Phase.CRUSHED && f.since > 1.3f) { if (revived) finish() else show(Over.CRUSHED) }
         } else { Gdx.gl.glClearColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, 1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT) }
         ui.begin(dt); kit.batch.begin()
@@ -177,7 +179,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         ui.fit(f.find, c, top - 1.9f, 4.3f * pop, 3.1f * pop); ui.title(Words.finds[f.what], c, top - 4.35f, .78f, Ink.SNOW, within = ui.w - 1f)
         ui.words((if (fresh) "처음 찾았어요" else "${save.finds[f.what]}번째 발견") + "  ·  물고기 +${f.run.haul}" + if (f.run.gained > 0) "  ·  눈덩이 +${f.run.gained}" else "", c, top - 5.15f, .38f, if (fresh) Ink.APRICOT else Ink.SEA, within = ui.w - .6f)
         val y = top - 9.75f; val w = min(3.12f, (ui.w - .5f) / 3); val h = 5.9f
-        ui.title("카드 고르기", c, y + h / 2 + .5f, .5f, Ink.SNOW)
+        ui.title(if (picks > 1) "카드 두 장 고르기" else if (f.run.mood.picks > 1) "한 장 더 고르기" else "카드 고르기", c, y + h / 2 + .5f, .5f, Ink.SNOW)
         for ((n, p) in cards.withIndex()) {
             val t = Interpolation.swingOut.apply(((opened - .25f - n * .08f) / .3f).coerceIn(0f, 1f)); if (t <= 0f) continue
             val gone = taken >= 0 && taken != n; val x = c + (n - (cards.size - 1) / 2f) * (w + .06f); val lift = if (taken == n) Interpolation.pow2Out.apply(min(1f, takenFor * 4)) * .5f else 0f; val a = if (gone) max(0f, 1 - takenFor * 4) else 1f
@@ -192,7 +194,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             if (p is Pick.Up) { val have = f.run.deck[p.card]; if (p.card.most <= 12) ui.pips(x, y + lift - 1.9f, have, min(6, p.card.most), p.levels, .22f) else ui.words("지금 ${f.run.count}개", x, y + lift - 1.9f, .28f, ink, alpha = a) } else ui.words("융합", x, y + lift - 1.9f, .34f, Ink.SUN, alpha = a)
             if (p is Pick.Up && p.levels > 1) { kit.draw(kit.rough, x, y + lift - 2.45f, 1.5f, .62f, 0f, Ink.DARK, a); ui.title("+${p.levels}", x, y + lift - 2.45f, .4f, Ink.SUN, alpha = a) }
         }
-        if (taken >= 0) { takenFor += dt; if (takenFor > .55f) { f.run.deck.take(cards[taken]); f.run.next(); stage(); f.calm(); show(Over.NONE) } }
+        if (taken >= 0) { takenFor += dt; if (takenFor > .55f) { f.run.deck.take(cards[taken]); if (--picks > 0) { cards = f.run.offer(); taken = -1; opened = .12f; ears.sound("card") } else { f.run.next(); stage(); f.calm(); f.greet(); show(Over.NONE) } } }
         else if (!rerolled && opened > .5f) ui.button("다시 뽑기", "다시 뽑기", c, y - h / 2 - 1.05f, 4.4f, 1.15f, Ink.TEAL, small = if (host.trade.free) "빙하마다 한 번" else if (host.trade.ready) "광고 보기" else "지금은 광고가 없어요", on = host.trade.free || host.trade.ready) { reward { rerolled = true; cards = f.run.offer(); opened = .1f; ears.sound("card") } }
     }
     /** What an ad gives; whoever bought the ads off gets it at once. */

@@ -36,7 +36,7 @@ object Rules {
         Kind.DEEP -> 14f
         Kind.ROCK, Kind.FIND, Kind.NONE -> Float.MAX_VALUE
     } * (if (kind.breaks) HARDER.pow(stage - 1) * (if (stage == 1) .6f else if (stage == 2) .8f else 1f) else 1f)
-    const val HARDER = 1.24f
+    const val HARDER = 1.32f
     /** How many rows the glacier comes down after a volley. */
     fun creep(stage: Int) = if (stage < 4) 1 else if (stage < 14) 2 else 3
 
