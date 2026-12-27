@@ -6,6 +6,7 @@ import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.math.Vector3
@@ -145,12 +146,21 @@ class Game(private val host: Host) : ApplicationAdapter() {
 
     private fun title(dt: Float) {
         // The picture leaves room below for the buttons: there its snow goes on, turned over.
-        val p = kit.picture("title"); val k = max(ui.w * 1.02f / p.regionWidth, ui.h * .885f / p.regionHeight); val pw = p.regionWidth * k; val ph = p.regionHeight * k; val x = ui.w / 2 + sin(since * .25f) * .06f
-        kit.draw(p, x, ui.h - ph / 2, pw, ph); kit.draw(p, x, ui.h - ph - ph / 2 + .02f, pw, -ph); snowfall()
-        val c = ui.w / 2; val drop = Interpolation.bounceOut.apply(min(1f, since / .7f)); val y = ui.high - 2.3f
-        ui.fit("logo", c, y + (1 - drop) * 7f, 6.6f, 4.5f)
-        if (save.runs > 0) ui.words("최고 ${"%,d".format(save.best)}점  ·  빙하 ${save.stage}", c, y - 2.4f, .42f, Ink.DARK)
-        val b = ui.low + .3f; val going = field != null && field!!.run.phase != Phase.CRUSHED
+        // (A screen nearly as wide as high, as an unfolded phone's, has the picture on the right, the walls of ice going on beside it, and the buttons on the left.)
+        val p = kit.picture("title"); val broad = ui.w > ui.h * .72f; val k = if (broad) ui.h / p.regionHeight else max(ui.w * 1.02f / p.regionWidth, ui.h * .885f / p.regionHeight); val pw = p.regionWidth * k; val ph = p.regionHeight * k; val x = if (broad) min(ui.w - pw / 2, ui.w * .64f) else ui.w / 2 + sin(since * .25f) * .06f
+        // (On a low, wide screen it is pushed up, so that the leader stands above the buttons.)
+        val b = ui.low + .3f; val lift = if (broad) 0f else (b + 4.75f - (ui.h - ph * .856f)).coerceIn(0f, 2.6f); val seam = ui.h - ph + lift; val snow = TextureRegion(p, 0, (p.regionHeight * .88f).toInt(), p.regionWidth, (p.regionHeight * .12f).toInt())
+        kit.draw(p, x, seam + ph / 2, pw, ph); if (seam > 0) kit.draw(snow, x, seam / 2 + .02f, pw, -seam - .04f)
+        if (broad) for (s in intArrayOf(-1, 1)) {
+            // (Only the outer strip of the wall, turned over again and again: a range of peaks.)
+            val n = (p.regionWidth * .18f).toInt(); val wall = TextureRegion(p, if (s < 0) 0 else p.regionWidth - n, 0, n, p.regionHeight); val step = n * k; var m = x + s * (pw + step) / 2; var turn = -1
+            while (m > -step && m < ui.w + step) { kit.draw(wall, m - s * .01f, ph / 2, step * turn + .02f * turn, ph); m += s * step; turn = -turn }
+        }
+        snowfall()
+        val c = if (broad) (x - 2f) / 2 else ui.w / 2; val drop = Interpolation.bounceOut.apply(min(1f, since / .7f)); val tall = 4.5f - lift * .5f; val y = ui.high - .05f - tall / 2
+        ui.fit("logo", c, y + (1 - drop) * 7f, 6.6f, tall)
+        if (save.runs > 0) { kit.draw(kit.picture("bar"), c, y - tall / 2 - .15f, 5.6f, .82f, 0f, Ink.DARK); ui.words("최고 ${"%,d".format(save.best)}점  ·  빙하 ${save.stage}", c, y - tall / 2 - .15f, .4f, Ink.SNOW, within = 5f) }
+        val going = field != null && field!!.run.phase != Phase.CRUSHED
         if (going) { ui.button("이어 하기", "이어 하기", c, b + 3.75f, 6.4f, 1.55f, small = "빙하 ${field!!.run.stage} · ${"%,d".format(field!!.run.score)}점") { go(Place.PLAY) }; ui.button("새로 하기", "새로 하기", c, b + 5.35f, 4.4f, 1.05f, Ink.DARK) { start() } }
         else ui.button("게임 시작", "게임 시작", c, b + 3.75f, 6.4f, 1.65f) { start() }
         ui.button("기지", "기지", c - 1.68f, b + 2.1f, 3.2f, 1.25f, Ink.DARK, icon = "item3") { show(Over.CAMP) }
