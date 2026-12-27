@@ -1,7 +1,1 @@
-The game has been rebuilt from the ground up.
-- Cut the weak necks of a glacier and bring the ice down in one piece
-- 12 upgrade cards, 5 fusions and the stomp
-- Camp upgrades and a museum of 18 finds
-- All new art, sound and music
-- Watch an ad to continue a run
-Best scores of earlier versions are not carried over.
+Fixed some sound effects that stayed silent the first time they played after opening the app.
