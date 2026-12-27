@@ -60,6 +60,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var looked = -1
     private val flakes = FloatArray(60 * 3) { Random(it).nextFloat() }
     private var said = ""
+    private var asked = 0
+    private var still = 0f
     private var placed = ""
     private var told = ""
     /** Pictures still to be got ready while the studio's mark is up, so that nothing stutters later. */
@@ -74,6 +76,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             private fun out(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return field!!.cam.unproject(v) }
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
+                if (still > 0f) return true
                 if (pointer != 0) return true
                 if (place == Place.LOGO) { if (waiting.isEmpty()) go(Place.TITLE); return true }
                 onField = !at(x, y).let { ui.down(it.x, it.y) } && place == Place.PLAY && over == Over.NONE
@@ -81,7 +84,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             }
             override fun touchDragged(x: Int, y: Int, pointer: Int): Boolean { if (pointer == 0 && onField) out(x, y).let { field?.drag(it.x, it.y) }; return true }
             override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer == 0) { if (onField) field?.lift() else at(x, y).let { ui.up(it.x, it.y) }; onField = false }; return true }
-            override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { back(); return true }; return false }
+            override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { if (still <= 0f) back(); return true }; return false }
         }
     }
     private fun fit() { val w = if (wide > 0) wide else Gdx.graphics.width; val h = if (tall > 0) tall else Gdx.graphics.height; if (w == 0 || h == 0) return; ui.resize(w, h, if (wide > 0) 60 else Gdx.graphics.safeInsetTop, if (wide > 0) 30 else Gdx.graphics.safeInsetBottom); field?.resize(w, h, ui.h - ui.high, ui.low, ui.w) }
@@ -109,11 +112,11 @@ class Game(private val host: Host) : ApplicationAdapter() {
     }
     /** A new glacier: what is frozen into it. */
     private fun stage() { val f = field!!; f.what = save.next(f.run.seed, f.run.stage); f.find = "find${f.what}"; rerolled = false; taken = -1 }
-    private fun home() { host.trade.between { if (field?.run?.phase == Phase.CRUSHED) { field?.dispose(); field = null }; go(Place.TITLE) } }
+    private fun home() { between { if (field?.run?.phase == Phase.CRUSHED) { field?.dispose(); field = null }; go(Place.TITLE) } }
 
     override fun render() {
         val dt = if (tick > 0f) tick else Gdx.graphics.deltaTime.coerceAtMost(1f / 20)
-        since += dt; opened += dt
+        since += dt; opened += dt; if (still > 0f) still -= dt
         val f = field
         ears.play(when { place == Place.LOGO -> ""; place == Place.PLAY && over != Over.RESULT -> "dig"; else -> "camp" }, dt, over != Over.NONE && place == Place.PLAY)
         if (place == Place.PLAY && f != null) {
@@ -208,7 +211,10 @@ class Game(private val host: Host) : ApplicationAdapter() {
         else if (!rerolled && opened > .5f) ui.button("다시 뽑기", "다시 뽑기", c, y - h / 2 - 1.05f, 4.4f, 1.15f, Ink.TEAL, small = if (host.trade.free) "빙하마다 한 번" else if (host.trade.ready) "광고 보기" else "지금은 광고가 없어요", on = host.trade.free || host.trade.ready) { reward { rerolled = true; cards = f.run.offer(); opened = .1f; ears.sound("card") } }
     }
     /** What an ad gives; whoever bought the ads off gets it at once. */
-    private fun reward(give: () -> Unit) { if (host.trade.free) give() else host.trade.watch { if (it) give() } }
+    /** An ad was asked for: until the answer comes nothing can be pressed (for some seconds at most), and it counts once, on the screen that asked. */
+    private fun answer(then: (Boolean) -> Unit): (Boolean) -> Unit { val mine = ++asked; val from = place to over; still = 6f; return { if (mine == asked) { asked++; still = 0f; if (from == place to over) then(it) } } }
+    private fun between(then: () -> Unit) { val done = answer { then() }; host.trade.between { done(true) } }
+    private fun reward(give: () -> Unit) { if (host.trade.free) give() else host.trade.watch(answer { if (it) give() }) }
 
     private fun crushed() {
         ui.cover(min(.72f, opened * 3f)); val f = field!!; val c = ui.w / 2; val m = ui.h / 2; ui.panel(c, m, 7.8f, 8.6f); ui.title("빙하가 기지를 덮쳤어요", c, m + 3.2f, .62f, Ink.DARK, within = 7f)
@@ -225,8 +231,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
         ui.words("가장 큰 낙하", c - 2f, m + 1.75f, .34f, Ink.TEAL); ui.title("${r.bestDrop}칸", c - 2f, m + 1.1f, .66f, Ink.DARK); ui.words("깬 얼음", c + 2f, m + 1.75f, .34f, Ink.TEAL); ui.title("%,d".format(r.broken), c + 2f, m + 1.1f, .66f, Ink.DARK)
         val all = r.fish * (if (doubled) 2 else 1); shownFish += (all - shownFish) * min(1f, dt * 6f); ui.fit("item3", c - 1.1f, m - .2f, 1.3f, .9f); ui.title("+${(shownFish + .5f).toInt()}", c - .2f, m - .2f, .72f, Ink.ORANGE, Align.left)
         if (!doubled && r.fish > 0) ui.button("두 배로 받기", "두 배로 받기", c, m - 1.5f, 5.6f, 1.2f, Ink.TEAL, small = if (host.trade.free) "광고 없이" else if (host.trade.ready) "광고 보기" else "지금은 광고가 없어요", on = host.trade.free || host.trade.ready) { reward { doubled = true; save.earn(r.fish); keep(); ears.sound("buy") } }
-        ui.button("다시 하기", "다시 하기", c, m - 3.15f, 6.4f, 1.55f) { host.trade.between { start() } }
-        ui.button("기지", "기지", c - 1.65f, m - 4.75f, 3.1f, 1.15f, Ink.DARK) { host.trade.between { field?.dispose(); field = null; go(Place.TITLE); show(Over.CAMP) } }
+        ui.button("다시 하기", "다시 하기", c, m - 3.15f, 6.4f, 1.55f) { between { start() } }
+        ui.button("기지", "기지", c - 1.65f, m - 4.75f, 3.1f, 1.15f, Ink.DARK) { between { field?.dispose(); field = null; go(Place.TITLE); show(Over.CAMP) } }
         ui.button("처음으로", "처음으로", c + 1.65f, m - 4.75f, 3.1f, 1.15f, Ink.DARK) { home() }
     }
 

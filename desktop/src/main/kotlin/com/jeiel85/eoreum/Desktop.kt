@@ -21,11 +21,12 @@ private val TALL = SIZE[1]
 /**
  * No words: the game in a window. "film <folder> <seed> <from> <until> <every> [stage]": the game plays itself without a window,
  * and what is seen between two moments (in seconds) is saved every so many seconds, 540x1200 each (or as large as SIZE=1080x1920 in the environment says).
+ * "monkey <seed> <minutes>": everything is pressed at random, to see whether something breaks (Monkey.kt).
  */
 fun main(args: Array<String>) {
     val config = Lwjgl3ApplicationConfiguration(); config.setTitle("얼음 깨기")
     if (args.isEmpty()) { config.setWindowedMode(486, 1080); config.setForegroundFPS(60); Lwjgl3Application(Game(Bare("desktop", false)), config); return }
-    if (args[0] == "pages") { pages(args[1], config); return }
+    if (args[0] == "monkey") { monkey(args[1].toInt(), args[2].toFloat(), "2;48210;9;6;99999;3,2,1,0,1;2,1,1,0,3,0,1,0,0,1,0,0,0,0,0,0,0,0", WIDE, TALL, config); return } else if (args[0] == "pages") { pages(args[1], config); return }
     val out = args[1]; val from = args[3].toFloat(); val until = args[4].toFloat(); val every = args[5].toFloat(); val stage = args.getOrNull(6)?.toInt() ?: 1
     config.setInitialVisible(false); config.setWindowedMode(270, 600); config.disableAudio(true)
     val game = Game(Bare()).also { it.seed = args[2].toInt(); it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL }
