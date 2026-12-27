@@ -16,7 +16,18 @@ def adb(*a, raw=False, wait=120, ok=True):
 def sh(c, **k): return adb("shell", c, **k)
 def shot(name): (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True)); say(f"shot {name}")
 def say(s): print(f"{time.time() - begun:6.1f} {s}", flush=True)
-def fail(s): shot("failed"); say("FAILED " + s); print("\n".join(lines[-40:])); raise SystemExit(1)
+def fail(s): shot("failed"); say("FAILED " + s); print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False), [(w, b) for w, b in nodes()][:12]); print("\n".join(lines[-40:])); raise SystemExit(1)
+def nodes():
+    """Words and places of what the system shows (the game itself is one picture without words)."""
+    xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml", ok=False)
+    return [(w, tuple(map(int, b))) for n in re.findall(r"<node [^>]*>", xml) for w in re.findall(r'(?:text|content-desc)="([^"]+)"', n) for b in re.findall(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)]
+def middle(b): sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+def clear():
+    """Closes what the system lays over a game at first: the note about the full screen, and a slow emulator's "isn't responding"."""
+    for _ in range(4):
+        b = next((b for w, b in nodes() if w in ("Got it", "Wait", "확인", "대기")), None)
+        if b is None: return
+        say("closed a note of the system"); middle(b); time.sleep(1)
 def listen():
     p = subprocess.Popen(["adb", "logcat", "-v", "raw", "-s", "eoreum:D"], stdout=subprocess.PIPE)
     for l in p.stdout: lines.append(l.decode("utf-8", "replace").rstrip())
@@ -44,7 +55,7 @@ def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(ext
 adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
 sh("settings put secure immersive_mode_confirmations confirmed", ok=False)
 adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11")
-screen("TITLE NONE", 60); shot("title")
+screen("TITLE NONE", 60); clear(); shot("title")
 for name, over in (("기지", "CAMP"), ("전시관", "MUSEUM"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
     press(name); screen(f"TITLE {over}"); shot(over.lower())
     if over == "MUSEUM": press("유물 1"); time.sleep(.3)
@@ -76,10 +87,10 @@ if "이어 하기" in places():
     press("이어 하기"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
     end = time.time() + 75
     while time.time() < end and not last("ads reward closed"):
-        xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml", ok=False)
-        m = next((m for m in re.finditer(r"<node [^>]*>", xml) if re.search(r'(text|content-desc)="[^"]*(close|skip|닫기|dismiss)[^"]*"', m[0], re.I)), None)
-        if last("ads reward earned"): sh("input keyevent 4") if m is None else None
-        if m and last("ads reward earned"): x0, y0, x1, y1 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m[0]).groups()); sh(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}")
+        if last("ads reward earned"):
+            b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
+            if b: middle(b)
+            else: sh("input keyevent 4")
         time.sleep(2)
     until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
     if last("ads reward closed").endswith("true"):
@@ -93,7 +104,7 @@ sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save
 if (c := crashed()): fail(c[0])
 sh(f"am force-stop {PKG}")
 
-adb("uninstall", APP, ok=False); adb("install", "-r", RELEASE, wait=240); sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(9); shot("release-title")
+adb("uninstall", APP, ok=False); adb("install", "-r", RELEASE, wait=240); sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(9); clear(); shot("release-title")
 x, y = .5, places()["게임 시작"][1] if "게임 시작" in places() else .8; sh(f"input tap {round(x * W)} {round(y * H)}"); time.sleep(2.5); sh(f"input swipe {W // 2} {round(H * .62)} {W // 2 + 380} {round(H * .25)} 300"); time.sleep(1.2); shot("release-play")
 a, b = ((OUT / f"release-{n}.png").stat().st_size for n in ("title", "play")); assert min(a, b) > 300_000, f"pictures of the release build are nearly empty: {a}, {b}"
 assert APP in sh("dumpsys activity activities | grep -m1 ResumedActivity"), "the release build is not in front"
