@@ -60,13 +60,13 @@ def pick():
         if last("screen") != "screen PLAY CARDS": break
         taken.append(cards()[0]); time.sleep(.6); press(taken[-1]); until("the card to be taken", lambda: not cards() or last("screen") != "screen PLAY CARDS", 12)
     screen("PLAY NONE"); return taken
-def lose(most):
-    """Throws flat at the walls until the glacier is down."""
+def lose(most, then="CRUSHED"):
+    """Throws flat at the walls until the glacier is down. (A run that was gone on with once ends with its result, `then`.)"""
     n = 0
     while run()[2] != "CRUSHED" and n < most:
         throw(520 if n % 2 else -520, -60); n += 1
         if run()[2] == "CLEAR": pick()
-    screen("PLAY CRUSHED", 12)
+    screen(f"PLAY {then}", 40)
 def kept(name): m = re.search(rf'name="{name}">([^<]*)<', sh(f"run-as {PKG} cat shared_prefs/glacier.xml", ok=False)); return m and m[1]
 def crashed(): return re.search(r"FATAL EXCEPTION.*|signal \d+ \(SIG.*|ANR in com\.jeiel85.*", adb("logcat", "-d", "-b", "main,crash,system", "-t", "3000"))
 def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(extra))
@@ -114,7 +114,7 @@ def game():
             time.sleep(2)
         until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
         if last("ads reward closed").endswith("true"):
-            screen("PLAY NONE", 15); shot("revived"); lose(40)
+            screen("PLAY NONE", 15); shot("revived"); lose(40, "RESULT")
         else: screen("PLAY CRUSHED", 15); press("끝내기")
     else: press("끝내기")
     screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
