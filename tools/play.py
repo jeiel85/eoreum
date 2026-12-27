@@ -48,6 +48,20 @@ def throw(dx, dy=-900):
     """Drags to one side and lets go; waits until the volley is over."""
     until("a glacier at rest", lambda: run() and run()[2] == "AIM" and run()[3] == "still", 20); before = int(run()[1]); x, y = W // 2, round(H * .62); sh(f"input swipe {x} {y} {min(W - 20, max(20, x + dx))} {y + dy} 260")
     until("a throw", lambda: int(run()[1]) == before + 1 or run()[2] != "AIM", 8); until("the end of a volley", lambda: run()[2] != "FLY" and run()[2] != "FREED", 40)
+def cards(): return [k for k in places() if k not in ("멈춤", "다시 뽑기")]
+def pick():
+    """The find and the cards come up one after another; takes the first card, and a second one where the glacier was worth two."""
+    screen("PLAY CARDS", 12); taken = []
+    while last("screen") == "screen PLAY CARDS" and len(taken) < 2:
+        until("the cards", lambda: cards(), 12); taken.append(cards()[0]); time.sleep(.6); press(taken[-1]); time.sleep(2.5)
+    screen("PLAY NONE"); return taken
+def lose(most):
+    """Throws flat at the walls until the glacier is down."""
+    n = 0
+    while run()[2] != "CRUSHED" and n < most:
+        throw(520 if n % 2 else -520, -60); n += 1
+        if run()[2] == "CLEAR": pick()
+    screen("PLAY CRUSHED", 12)
 def kept(name): m = re.search(rf'name="{name}">([^<]*)<', sh(f"run-as {PKG} cat shared_prefs/glacier.xml", ok=False)); return m and m[1]
 def crashed(): return re.search(r"FATAL EXCEPTION.*|signal \d+ \(SIG.*|ANR in com\.jeiel85.*", adb("logcat", "-d", "-b", "main,crash,system", "-t", "3000"))
 def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(extra))
@@ -76,10 +90,7 @@ while last("screen") == "screen PLAY NONE" and n < 40:
     if run()[2] == "CRUSHED": screen("PLAY CRUSHED", 12); break
 say(f"after {n} throws: {last('screen')}, {last('run')}")
 if last("screen") == "screen PLAY CARDS":
-    time.sleep(1); shot("cards"); card = next(k for k in places() if k not in ("멈춤", "다시 뽑기")); press(card); screen("PLAY NONE"); until("the second glacier", lambda: run()[0] == "2", 10); say(f"took {card}")
-    n = 0
-    while run()[2] != "CRUSHED" and n < 40: throw(520 if n % 2 else -520, -60); n += 1; (screen("PLAY CARDS", 12), time.sleep(1), press(next(k for k in places() if k not in ("멈춤", "다시 뽑기"))), screen("PLAY NONE")) if run()[2] == "CLEAR" else None
-    screen("PLAY CRUSHED", 12)
+    time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); lose(40)
 time.sleep(.6); shot("crushed")
 # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the run goes on.
 until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
@@ -94,8 +105,7 @@ if "이어 하기" in places():
         time.sleep(2)
     until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
     if last("ads reward closed").endswith("true"):
-        screen("PLAY NONE", 15); shot("revived"); n = 0
-        while run()[2] != "CRUSHED" and n < 60: throw(520 if n % 2 else -520, -60); n += 1; (screen("PLAY CARDS", 12), time.sleep(1), press(next(k for k in places() if k not in ("멈춤", "다시 뽑기"))), screen("PLAY NONE")) if run()[2] == "CLEAR" else None
+        screen("PLAY NONE", 15); shot("revived"); lose(40)
     else: screen("PLAY CRUSHED", 15); press("끝내기")
 else: press("끝내기")
 screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
