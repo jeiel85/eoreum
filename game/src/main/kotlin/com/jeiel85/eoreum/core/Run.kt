@@ -77,6 +77,8 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
     private var angle = 0f
     private var gap = 0f
     private var flown = 0f
+    /** When in the volley ice was last met. */
+    private var met = 0f
     var stand = COLS / 2f; private set
     private var landing = Float.NaN
     var count = 0; private set
@@ -128,7 +130,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         if (phase != Phase.AIM || top != goal) return false
         val most = PI.toFloat() / 2 - Rules.FLATTEST
         angle = to.coerceIn(-most, most)
-        waiting = count; gap = 0f; flown = 0f; combo = 0; landing = Float.NaN; phase = Phase.FLY; throws++; rest = 0f
+        waiting = count; gap = 0f; flown = 0f; met = 0f; combo = 0; landing = Float.NaN; phase = Phase.FLY; throws++; rest = 0f
         repeat(deck[Card.ICICLE]) { n -> lances += Lance((stand + (n - (deck[Card.ICICLE] - 1) / 2f) * 1.05f).coerceIn(.4f, COLS - .4f), FLOOR + n * .5f) }
         return true
     }
@@ -187,8 +189,8 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
             val d = dt * hurry
             b.age += d; b.since += d
             // (Caught on a shelf of rock a snowball could go on for ever: called back, it drops through everything.)
-            val called = flown > Rules.PULL_AFTER
-            if (called) { b.vx = 0f; b.vy = SPEED }
+            val called = flown > Rules.PULL_AFTER || waiting == 0 && flown - met > Rules.IDLE
+            if (called) { b.vx *= .9f; b.vy = Rules.CALLED }
             b.x += b.vx * d; b.y += b.vy * d
             var wall = false
             if (b.x < b.r) { b.x = b.r; b.vx = abs(b.vx); wall = true } else if (b.x > COLS - b.r) { b.x = COLS - b.r; b.vx = -abs(b.vx); wall = true }
@@ -211,11 +213,16 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         val s = SPEED / hypot(b.vx, b.vy); b.vx *= s; b.vy *= s
     }
 
-    private fun strike(b: Ball) {
+    /** Where a snowball touches ice: the cell (or -1), the way out of it, and how far the middle of the ball is from it. */
+    private var hit = -1
+    private var nx = 0f
+    private var ny = 0f
+    private var near = 0f
+    private fun meet(b: Ball): Boolean {
         val y = b.y - top
         val r0 = (y - b.r).toInt(); val r1 = (y + b.r).toInt()
-        if (y + b.r < 0f || r0 >= ice.rows) return
-        var hit = -1; var near = b.r; var nx = 0f; var ny = 0f
+        hit = -1; near = b.r; nx = 0f; ny = 0f
+        if (y + b.r < 0f || r0 >= ice.rows) return false
         for (r in max(0, r0)..min(ice.rows - 1, r1)) for (c in max(0, (b.x - b.r).toInt())..min(COLS - 1, (b.x + b.r).toInt())) {
             if (!ice.solid(c, r)) continue
             val dx = b.x - b.x.coerceIn(c.toFloat(), c + 1f); val dy = y - y.coerceIn(r.toFloat(), r + 1f); val far = hypot(dx, dy)
@@ -227,17 +234,39 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
                 nx = if (least == l) -1f else if (least == 1 - l) 1f else 0f; ny = if (nx != 0f) 0f else if (least == t) -1f else 1f
             }
         }
-        if (hit < 0) return
+        return hit >= 0
+    }
+    /** Turns a snowball back from what it met. */
+    private fun turnBack(b: Ball) {
+        b.x += nx * (b.r - near); b.y += ny * (b.r - near)
+        val into = b.vx * nx + b.vy * ny
+        if (into < 0f) { b.vx -= 2 * into * nx; b.vy -= 2 * into * ny; trim(b) }
+    }
+
+    /** The way a snowball would take if thrown so: x and y of points a third of a cell apart, until `more` cells past the first ice it meets. */
+    fun trace(to: Float, more: Float): FloatArray {
+        val most = PI.toFloat() / 2 - Rules.FLATTEST; val a = to.coerceIn(-most, most)
+        val b = Ball(stand, FLOOR - BALL_R, sin(a) * SPEED, -cos(a) * SPEED, BALL_R * (1f + .22f * deck[Card.BIG]), false, 0)
+        val out = ArrayList<Float>(); val dt = 1f / 240; var left = 60f; var met = false; var gone = 0f
+        while (left > 0f && b.y < FLOOR) {
+            b.x += b.vx * dt; b.y += b.vy * dt; val l = SPEED * dt; left -= l; gone += l
+            if (b.x < b.r) { b.x = b.r; b.vx = abs(b.vx) } else if (b.x > COLS - b.r) { b.x = COLS - b.r; b.vx = -abs(b.vx) }
+            if (b.y < b.r) { b.y = b.r; b.vy = abs(b.vy) }
+            if (meet(b)) { turnBack(b); if (!met) { met = true; left = more } }
+            if (gone >= 1f / 3) { gone -= 1f / 3; out += b.x; out += b.y }
+        }
+        return out.toFloatArray()
+    }
+
+    private fun strike(b: Ball) {
+        if (!meet(b)) return
+        val hit = hit; val nx = nx; val ny = ny
         val fresh = hit != b.struck || b.since > .05f
         val melts = b.hot && ice.kind[hit].breaks && b.melted < 3 + deck[Card.HOT]
-        if (!melts) {
-            b.x += nx * (b.r - near); b.y += ny * (b.r - near)
-            val into = b.vx * nx + b.vy * ny
-            if (into < 0f) { b.vx -= 2 * into * nx; b.vy -= 2 * into * ny; trim(b) }
-        }
+        if (!melts) turnBack(b)
         if (!fresh) return
         b.struck = hit; b.since = 0f
-        hits++
+        hits++; met = flown
         val kind = ice.kind[hit]
         if (melts) { b.melted++; if (deck.has(Fusion.METEOR)) b.r = min(.7f, b.r * 1.08f) }
         val cx = hit % COLS + .5f; val cy = top + hit / COLS + .5f

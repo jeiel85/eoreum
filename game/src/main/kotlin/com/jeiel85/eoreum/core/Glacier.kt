@@ -87,8 +87,14 @@ fun carve(stage: Int, rng: Random): Glacier {
             val kind = when { roll < hard && !edge -> Kind.DEEP; stage > 3 && roll > .95f -> Kind.ROCK; else -> Kind.ICE }
             g.put(c, r + k, kind, stage)
         }
-        // A ragged bottom edge.
-        for (c in l.left..l.right) if (n != 0 && rng.nextInt(4) == 0 && g.solid(c, r + l.high - 1)) g.clear(g.at(c, r + l.high - 1))
+        // Worn by wind and sun: corners gone, the lower edge ragged, here and there a longer icicle.
+        if (n != 0) {
+            fun bite(c: Int, k: Int) { if (g.solid(c, r + k) && !(k == 0 && c in l.neck until l.neck + l.neckWide)) g.clear(g.at(c, r + k)) }
+            if (rng.nextInt(3) > 0) bite(l.left, 0); if (rng.nextInt(3) > 0) bite(l.right, 0)
+            if (rng.nextInt(3) > 0) { bite(l.left, l.high - 1); if (rng.nextBoolean()) bite(l.left, l.high - 2) }
+            if (rng.nextInt(3) > 0) { bite(l.right, l.high - 1); if (rng.nextBoolean()) bite(l.right, l.high - 2) }
+            for (c in l.left..l.right) if (rng.nextInt(4) == 0) bite(c, l.high - 1)
+        }
         r += l.high
         if (n == 0) {
             val w = 4; val h = 3; val x0 = (l.left + l.right - w + 1) / 2

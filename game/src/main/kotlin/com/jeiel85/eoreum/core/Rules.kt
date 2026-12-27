@@ -19,6 +19,9 @@ object Rules {
     const val HURRY_AFTER = 3.5f
     const val HURRY_MAX = 2.4f
     const val PULL_AFTER = 9f
+    /** Snowballs that meet no ice for so long are called back at once: nobody wants to watch them. */
+    const val IDLE = .75f
+    const val CALLED = 46f
     /** Of its speed, at least this part goes up or down. */
     const val STEEP = .1f
     /** Aim is kept this far from flat (radians). */
@@ -32,7 +35,7 @@ object Rules {
         Kind.ICE -> 6f
         Kind.DEEP -> 14f
         Kind.ROCK, Kind.FIND, Kind.NONE -> Float.MAX_VALUE
-    } * (if (kind.breaks) HARDER.pow(stage - 1) else 1f)
+    } * (if (kind.breaks) HARDER.pow(stage - 1) * (if (stage == 1) .6f else if (stage == 2) .8f else 1f) else 1f)
     const val HARDER = 1.24f
     /** How many rows the glacier comes down after a volley. */
     fun creep(stage: Int) = if (stage < 4) 1 else if (stage < 14) 2 else 3
