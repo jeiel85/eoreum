@@ -33,6 +33,7 @@ def six(sheet, names, longest, same=False):
 want = set(a for a in sys.argv[1:] if not a.startswith("--") and "." not in a)
 def have(n): return (ART / f"{n}.png").exists() and (not want or n in want)
 if have("back"): save(Image.open(ART / "back.png").convert("RGB").resize((1024, 1536), Image.LANCZOS), "back")
+if have("title"): save(Image.open(ART / "title.png").convert("RGB"), "title")
 if have("ledge"):
     p = clear("ledge"); rows = np.where((p[..., 3] > 40).mean(axis=1) > .001)[0]; im = Image.fromarray(p[rows[0]:], "RGBA"); full = np.where((p[..., 3] > 128).mean(axis=1) > .97)[0][0] - rows[0]
     print("ledge: snow begins at", round(full / im.height, 3), "of its height"); save(im, "ledge")

@@ -71,18 +71,25 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     private var prize: FloatArray? = null
     /** Which picture is frozen into this glacier. */
     var find = "find0"
+    var what = 0
+    /** Whether the player has played before: then nothing is explained. */
+    var taught = true
+    private var topGap = 0f
+    /** A new glacier, or the old one pushed back: what flew about is gone. */
+    fun calm() { bits.clear(); zaps.clear(); rings.clear(); since = 0f; slow = 0f; stop = 0f }
     /** Seconds since the stage was won or lost; panels wait for it. */
     var since = 0f; private set
 
-    fun resize(w: Int, h: Int) {
+    /** `top` and `bottom` are what the phone keeps for itself, for a screen `of` wide. */
+    fun resize(w: Int, h: Int, top: Float = 0f, bottom: Float = 0f, of: Float = 10f) {
         val tall = 25.6f; val wide = 11.9f; val k = h.toFloat() / w
         cam.viewportWidth = max(wide, tall / k); cam.viewportHeight = cam.viewportWidth * k
-        px = w / cam.viewportWidth; low = -(cam.viewportHeight - FLOOR) * .56f; high = low + cam.viewportHeight
+        px = w / cam.viewportWidth; topGap = top * cam.viewportWidth / of; lowGap = bottom * cam.viewportWidth / of; low = -(cam.viewportHeight - FLOOR) * .56f; high = low + cam.viewportHeight
     }
 
     // Touch: places are in cells, y up.
     fun touch(x: Float, y: Float): Boolean {
-        if (hypot(x - buttonX, y - buttonY) < 1.5f) { if (run.stomp()) { jump = 1f; feel.sound("stomp"); feel.knock(60, 1f) } else feel.sound("no", .5f); return true }
+        if (hypot(x - buttonX, y - buttonY) < 1.5f && (run.phase == Phase.AIM || run.phase == Phase.FLY)) { if (run.stomp()) { jump = 1f; feel.sound("stomp"); feel.knock(60, 1f) } else feel.sound("no", .5f); return true }
         drag(x, y); return true
     }
     fun drag(x: Float, y: Float) {
@@ -93,7 +100,8 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     }
     fun lift() { if (!aim.isNaN()) { if (run.fire(aim)) { pose = 2; posed = 0f }; aim = Float.NaN } }
     val buttonX get() = cam.viewportWidth / 2 + WHOLE / 2 - 1.75f
-    val buttonY get() = low + 1.55f
+    private var lowGap = 0f
+    val buttonY get() = low + 1.45f + lowGap * .6f
 
     fun step(dt: Float) {
         time += dt; posed += dt
@@ -123,7 +131,7 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     }
 
     private fun up(y: Float) = FLOOR - y
-    private fun note(n: Int): Float { val five = intArrayOf(0, 2, 4, 7, 9); val k = min(n, 24); return Math.pow(2.0, (five[k % 5] + 12 * (k / 5)) / 12.0).toFloat() * .75f }
+    private fun note(n: Int): Float { val five = intArrayOf(0, 2, 4, 7, 9); val k = if (n <= 7) n else 5 + n % 3; return Math.pow(2.0, (five[k % 5] + 12 * (k / 5)) / 12.0).toFloat() * .75f }
     private fun jolt(by: Float) { shake = max(shake, by) }
 
     private fun hear() {
@@ -276,10 +284,15 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         for (o in rings) { val f = o.age / o.life; val r = o.r * Interpolation.pow3Out.apply(f); val k = 26; val wide = max(unit, .32f * (1 - f)); for (i in 0 until k) { val a = i * 360f / k; val b = (i + 1) * 360f / k; kit.line(o.x + MathUtils.cosDeg(a) * r, o.y + MathUtils.sinDeg(a) * r, o.x + MathUtils.cosDeg(b) * r, o.y + MathUtils.sinDeg(b) * r, wide, o.color, 1 - f) } }
     }
     private fun hud(left: Float, vw: Float) {
-        val top = high - .55f
+        val top = high - topGap - .1f
         kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .92f); kit.batch.draw(kit.fade, left - 1, high - 4.2f, vw + 2, 4.2f)
-        kit.write("%,d".format((shown + .5f).toInt()), WHOLE / 2, top - 1.1f, 1.25f + tally * .06f, px, Ink.SNOW, shade = Ink.NIGHT)
-        kit.write("빙하 ${run.stage}", max(left + .45f, .25f), top - .95f, .72f, px, Ink.APRICOT, Align.left, shade = Ink.NIGHT)
+        kit.write("%,d".format((shown + .5f).toInt()), WHOLE / 2, top - .95f, 1.25f + tally * .06f, px, Ink.SNOW, shade = Ink.NIGHT)
+        kit.write("빙하 ${run.stage}", max(left + .45f, .25f), top - .9f, .72f, px, Ink.APRICOT, Align.left, shade = Ink.NIGHT)
+        if (!taught && run.stage == 1 && run.phase == Phase.AIM && run.throws < 2) {
+            val a = .75f + .25f * sin(time * 4f); kit.plate(1.1f, 5.1f, WHOLE - 2.2f, 1.25f, .3f, Ink.NIGHT, .78f)
+            kit.write(if (run.throws == 0) "끌어서 겨누고 놓으면 던져요" else "하얗게 금 간 목을 끊어 보세요", WHOLE / 2, 5.72f, .56f, px, Ink.SNOW, big = false, alpha = a, within = WHOLE - 2.8f)
+        }
+        if (run.ready && run.phase == Phase.FLY && !taught) kit.write("눌러요", buttonX, buttonY + 1.75f, .6f, px, Ink.SUN, shade = Ink.NIGHT)
         // The stomp: an orange dial that fills.
         val f = (run.gauge / run.need).coerceIn(0f, 1f); val x = buttonX; val y = buttonY; val beat = if (run.ready) 1f + .06f * sin(time * 9f) else 1f; val r = 1.16f * beat
         kit.draw(kit.disc, x + .05f, y - .1f, r * 2.2f, r * 2.2f, 0f, Ink.NIGHT, .8f); kit.draw(kit.disc, x, y, r * 2, r * 2, 0f, Ink.DARK)

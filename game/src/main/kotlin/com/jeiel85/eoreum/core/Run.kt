@@ -16,6 +16,8 @@ import kotlin.random.Random
 
 class Ball(var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Float, val hot: Boolean, val born: Int) {
     var lives = 0
+    /** Came out of another that split: it does not split again of itself. */
+    var child = false
     var age = 0f
     var melted = 0
     /** The cell it struck last, and how long ago: one strike is one knock. */
@@ -61,7 +63,9 @@ sealed interface Event {
 enum class Phase { AIM, FLY, FREED, CLEAR, CRUSHED }
 
 /** One run: stage after stage, cards in between, until the glacier reaches the camp. */
-class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
+class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = IntArray(Gear.entries.size)) {
+    private fun has(g: Gear) = gear[g.ordinal]
+    private val extra get() = has(Gear.POUCH)
     private var rng = Random(seed)
     var events = ArrayList<Event>()
     var phase = Phase.AIM; private set
@@ -97,7 +101,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
     private var finale = 0f
     private var rest = 0f
 
-    val power get() = Rules.DAMAGE * (1f + .35f * deck[Card.POWER])
+    val power get() = Rules.DAMAGE * (1f + .35f * deck[Card.POWER]) * (1f + .06f * has(Gear.MITTEN))
     val need get() = Rules.GAUGE + Rules.GAUGE_STAGE * stage
     val ready get() = gauge >= need
     val low: Float get() { for (r in ice.rows - 1 downTo 0) for (c in 0 until COLS) if (ice.solid(c, r)) return top + r + 1; return top }
@@ -109,10 +113,16 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         ice = carve(stage, rng)
         top = -(ice.rows - Rules.SHOWN).toFloat(); goal = top
         balls.clear(); lances.clear(); pieces.clear()
-        throws = 0; combo = 0; wave = -1f; phase = Phase.AIM; waiting = 0
+        throws = 0; combo = 0; wave = -1f; phase = Phase.AIM; waiting = 0; plusThen = plus; fishThen = fish
+        gauge = max(gauge, need * .12f * has(Gear.BOOTS))
         count = Rules.BALLS + extra + deck[Card.MORE] * Rules.MORE + plus
     }
     private var plus = 0
+    private var plusThen = 0
+    private var fishThen = 0
+    /** Fish of this stage alone. */
+    val haul get() = fish - fishThen
+    val gained get() = plus - plusThen
 
     fun offer(): List<Pick> {
         val out = ArrayList<Pick>()
@@ -120,7 +130,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         val pool = Card.entries.filter { deck[it] < it.most }.toMutableList()
         while (out.size < Rules.CARDS && pool.isNotEmpty()) {
             val c = pool.removeAt(rng.nextInt(pool.size)); val roll = rng.nextFloat()
-            out += Pick.Up(c, min(c.most - deck[c], if (roll < .07f) 3 else if (roll < .3f) 2 else 1))
+            out += Pick.Up(c, min(c.most - deck[c], if (roll < .07f + .025f * has(Gear.MAP)) 3 else if (roll < .3f + .06f * has(Gear.MAP)) 2 else 1))
         }
         return out
     }
@@ -292,7 +302,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         events += Event.Break(x, y, kind, item, combo, gain)
         loose(item, x, y, from)
         if (from != null) {
-            if (rng.nextFloat() < .05f * deck[Card.SPLIT]) split(from, x, y, 1)
+            if ((!from.child || deck.has(Fusion.SWARM)) && rng.nextFloat() < .05f * deck[Card.SPLIT]) split(from, x, y, 1)
             if (rng.nextFloat() < .035f * deck[Card.BLAST]) blast(x, y, 1.5f + .1f * deck[Card.BLAST], 2f)
             if (deck[Card.CRACK] > 0 && rng.nextFloat() < .25f) crack(c, r, 2 + deck[Card.CRACK])
         }
@@ -304,10 +314,14 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
             Item.BOMB -> blast(x, y, 2.3f, 6f)
             Item.SPLIT -> if (from != null) split(from, x, y, 3) else Unit
             Item.PLUS -> { plus++; events += Event.Plus(x, y) }
-            Item.FISH -> { fish++; score += 50; events += Event.Fish(x, y, 1) }
+            Item.FISH -> catch(1, x, y)
             Item.RAY -> ray(x, y)
         }
     }
+
+    private var share = 0f
+    /** Fish caught: with a better net each is worth more (what is left over a whole fish waits for the next). */
+    private fun catch(count: Int, x: Float, y: Float) { share += count * (1f + .25f * has(Gear.NET)); val n = share.toInt(); share -= n; fish += n; score += 50 * count; events += Event.Fish(x, y, n) }
 
     private fun split(from: Ball, x: Float, y: Float, more: Int) {
         if (balls.size > 160) return
@@ -316,7 +330,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
         repeat(more) { n ->
             val turn = (n - (more - 1) / 2f) * .5f + (if (more == 1) .45f * (if (rng.nextBoolean()) 1 else -1) else .12f)
             val t = a + turn
-            balls += Ball(from.x, from.y, sin(t) * SPEED, -cos(t) * SPEED, from.r, false, from.born).also { it.lives = if (deck.has(Fusion.SWARM)) 0 else 1; trim(it) }
+            balls += Ball(from.x, from.y, sin(t) * SPEED, -cos(t) * SPEED, from.r, false, from.born).also { it.lives = 1; it.child = true; trim(it) }
         }
     }
 
@@ -425,7 +439,7 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
             val x = p.cells.map { it % COLS + .5f }.average().toFloat(); val y = p.cells.maxOf { p.top + it / COLS + 1 + p.drop }
             events += Event.Crash(p, x, min(y, FLOOR), n, gain, ground)
             val caught = p.items.count { it == Item.FISH }
-            if (caught > 0) { fish += caught; score += 50 * caught; events += Event.Fish(x, min(y, FLOOR), caught) }
+            if (caught > 0) catch(caught, x, min(y, FLOOR))
             repeat(p.items.count { it == Item.PLUS }) { plus++; events += Event.Plus(x, min(y, FLOOR)) }
             if (under != null) { val each = n * 1.5f * power / under.size; for (i in under.distinct()) if (ice.kind[i] == Kind.ROCK) smash(i, null) else hurt(i, each, null) }
             if (deck[Card.HEAVY] > 0) shock += n * .03f * deck[Card.HEAVY]
@@ -445,14 +459,14 @@ class Run(seed: Int, val deck: Deck = Deck(), private val extra: Int = 0) {
                 score += bonus; phase = Phase.CLEAR; events += Event.Clear(stage, throws, bonus); return
             }
             val x = i % COLS + .5f; val y = top + i / COLS + .5f
-            if (ice.item[i] == Item.FISH) { fish++; events += Event.Fish(x, y, 1) }
+            if (ice.item[i] == Item.FISH) catch(1, x, y)
             if (ice.item[i] == Item.PLUS) { plus++; events += Event.Plus(x, y) }
             ice.clear(i); combo++; score += 10; events += Event.Finale(i, x, y); finale += .012f
         }
     }
 
     fun copy(): Run {
-        val o = Run(0, deck.copy(), extra)
+        val o = Run(0, deck.copy(), gear)
         o.rng = Random(rng.nextInt()); o.stage = stage; o.ice = ice.copy(); o.top = top; o.goal = goal; o.stand = stand; o.count = count; o.plus = plus
         o.gauge = gauge; o.throws = throws; o.score = score; o.phase = phase; o.fish = fish; o.hits = hits
         return o
