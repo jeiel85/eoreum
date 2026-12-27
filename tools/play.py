@@ -1,12 +1,13 @@
 """The whole game tried by touch on a phone or an emulator.
 
-python3 tools/play.py <debug apk> <release apk> <folder for pictures>
+python3 tools/play.py <debug apk> <release apk> <folder for pictures> [game | release]
 The game is one picture, so the debug build says to the log (tag "eoreum") which screen is up ("screen PLAY NONE"), where its buttons are ("places 게임 시작:0.500,0.790|…", in parts of the screen),
 how the run stands ("run 1 0 AIM still 16 score 0 low 8.0") and what ads and shop do. The release build says nothing: there only pictures and the absence of a crash are looked at.
+"game" plays the debug build only, "release" opens the release build only (the two can run at the same time on two emulators); without a word both are done.
 """
 import re, subprocess, sys, threading, time
 from pathlib import Path
-DEBUG, RELEASE, OUT = sys.argv[1], sys.argv[2], Path(sys.argv[3]); OUT.mkdir(parents=True, exist_ok=True)
+DEBUG, RELEASE, OUT = sys.argv[1], sys.argv[2], Path(sys.argv[3]); PART = sys.argv[4] if len(sys.argv) > 4 else "both"; OUT.mkdir(parents=True, exist_ok=True)
 APP = "com.jeiel85.eoreum"; PKG = APP + ".debug"; lines = []; begun = time.time()
 
 def adb(*a, raw=False, wait=120, ok=True):
@@ -54,7 +55,10 @@ def pick():
     """The find and the cards come up one after another; takes the first card, and a second one where the glacier was worth two."""
     screen("PLAY CARDS", 12); taken = []
     while last("screen") == "screen PLAY CARDS" and len(taken) < 2:
-        until("the cards", lambda: cards(), 12); taken.append(cards()[0]); time.sleep(.6); press(taken[-1]); time.sleep(2.5)
+        # (On a slow emulator the screen takes a while to go after the last card: until then there are none.)
+        until("the cards", lambda: cards() or last("screen") != "screen PLAY CARDS", 20)
+        if last("screen") != "screen PLAY CARDS": break
+        taken.append(cards()[0]); time.sleep(.6); press(taken[-1]); until("the card to be taken", lambda: not cards() or last("screen") != "screen PLAY CARDS", 12)
     screen("PLAY NONE"); return taken
 def lose(most):
     """Throws flat at the walls until the glacier is down."""
@@ -73,53 +77,59 @@ sh("settings put secure immersive_mode_confirmations confirmed", ok=False)
 sh("settings put global hide_error_dialogs 1", ok=False)
 adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11")
 screen("TITLE NONE", 60); clear(); shot("title")
-for name, over in (("기지", "CAMP"), ("전시관", "MUSEUM"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
-    press(name); screen(f"TITLE {over}"); shot(over.lower())
-    if over == "MUSEUM": press("유물 1"); time.sleep(.3)
-    if over != "SETTINGS": press("돌아가기") if over == "CAMP" else sh("input keyevent 4"); screen("TITLE NONE")
-press("소리"); until("sound off", lambda: kept("sound") == "off", 8); press("소리"); until("sound on", lambda: kept("sound") == "on", 8)
-press("기록 지우기"); screen("TITLE WIPE"); press("그만두기"); screen("TITLE SETTINGS"); sh("input keyevent 4"); screen("TITLE NONE"); say("pages and the back key work")
 
-press("게임 시작"); screen("PLAY NONE"); until("a run", lambda: run() and run()[0] == "1", 10); shot("play")
-# A drag that ends low throws nothing.
-sh(f"input swipe {W // 2} {round(H * .6)} {W // 2} {round(H * .93)} 250"); time.sleep(.6); assert run()[1] == "0", run()
-sh("input keyevent 4"); screen("PLAY PAUSE"); shot("pause"); press("계속하기"); screen("PLAY NONE")
-sh("input keyevent 3"); time.sleep(1.5); start(); screen("PLAY PAUSE", 15); press("계속하기"); screen("PLAY NONE"); say("pausing, leaving and coming back work")
-ways = [430, -430, 250, -250, 0, 500, -500, 120, -120, 340, -340]; n = 0
-while last("screen") == "screen PLAY NONE" and n < 40:
-    throw(ways[n % len(ways)]); n += 1
-    if n == 2: shot("thrown")
-    if run()[2] == "CLEAR": screen("PLAY CARDS", 12); break
-    if run()[2] == "CRUSHED": screen("PLAY CRUSHED", 12); break
-say(f"after {n} throws: {last('screen')}, {last('run')}")
-if last("screen") == "screen PLAY CARDS":
-    time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); lose(40)
-time.sleep(.6); shot("crushed")
-# Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the run goes on.
-until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
-if "이어 하기" in places():
-    press("이어 하기"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
-    end = time.time() + 75
-    while time.time() < end and not last("ads reward closed"):
-        if last("ads reward earned"):
-            b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
-            if b: middle(b)
-            else: sh("input keyevent 4")
-        time.sleep(2)
-    until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
-    if last("ads reward closed").endswith("true"):
-        screen("PLAY NONE", 15); shot("revived"); lose(40)
-    else: screen("PLAY CRUSHED", 15); press("끝내기")
-else: press("끝내기")
-screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
-press("다시 하기"); screen("PLAY NONE", 20); throw(300); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
-sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
-if (c := crashed()): fail(c[0])
-sh(f"am force-stop {PKG}")
+def game():
+    for name, over in (("기지", "CAMP"), ("전시관", "MUSEUM"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
+        press(name); screen(f"TITLE {over}"); shot(over.lower())
+        if over == "MUSEUM": press("유물 1"); time.sleep(.3)
+        if over != "SETTINGS": press("돌아가기") if over == "CAMP" else sh("input keyevent 4"); screen("TITLE NONE")
+    press("소리"); until("sound off", lambda: kept("sound") == "off", 8); press("소리"); until("sound on", lambda: kept("sound") == "on", 8)
+    press("기록 지우기"); screen("TITLE WIPE"); press("그만두기"); screen("TITLE SETTINGS"); sh("input keyevent 4"); screen("TITLE NONE"); say("pages and the back key work")
 
-adb("uninstall", APP, ok=False); adb("install", "-r", RELEASE, wait=240); sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(9); clear(); shot("release-title")
-x, y = .5, places()["게임 시작"][1] if "게임 시작" in places() else .8; sh(f"input tap {round(x * W)} {round(y * H)}"); time.sleep(2.5); sh(f"input swipe {W // 2} {round(H * .62)} {W // 2 + 380} {round(H * .25)} 300"); time.sleep(1.2); shot("release-play")
-a, b = ((OUT / f"release-{n}.png").stat().st_size for n in ("title", "play")); assert min(a, b) > 300_000, f"pictures of the release build are nearly empty: {a}, {b}"
-assert APP in sh("dumpsys activity activities | grep -m1 ResumedActivity"), "the release build is not in front"
-if (c := crashed()): fail(c[0])
+    press("게임 시작"); screen("PLAY NONE"); until("a run", lambda: run() and run()[0] == "1", 10); shot("play")
+    # A drag that ends low throws nothing.
+    sh(f"input swipe {W // 2} {round(H * .6)} {W // 2} {round(H * .93)} 250"); time.sleep(.6); assert run()[1] == "0", run()
+    sh("input keyevent 4"); screen("PLAY PAUSE"); shot("pause"); press("계속하기"); screen("PLAY NONE")
+    sh("input keyevent 3"); time.sleep(1.5); start(); screen("PLAY PAUSE", 15); press("계속하기"); screen("PLAY NONE"); say("pausing, leaving and coming back work")
+    ways = [430, -430, 250, -250, 0, 500, -500, 120, -120, 340, -340]; n = 0
+    while last("screen") == "screen PLAY NONE" and n < 40:
+        throw(ways[n % len(ways)]); n += 1
+        if n == 2: shot("thrown")
+        if run()[2] == "CLEAR": screen("PLAY CARDS", 12); break
+        if run()[2] == "CRUSHED": screen("PLAY CRUSHED", 12); break
+    say(f"after {n} throws: {last('screen')}, {last('run')}")
+    if last("screen") == "screen PLAY CARDS":
+        time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); lose(40)
+    time.sleep(.6); shot("crushed")
+    # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the run goes on.
+    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
+    if "이어 하기" in places():
+        press("이어 하기"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
+        end = time.time() + 75
+        while time.time() < end and not last("ads reward closed"):
+            if last("ads reward earned"):
+                b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
+                if b: middle(b)
+                else: sh("input keyevent 4")
+            time.sleep(2)
+        until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
+        if last("ads reward closed").endswith("true"):
+            screen("PLAY NONE", 15); shot("revived"); lose(40)
+        else: screen("PLAY CRUSHED", 15); press("끝내기")
+    else: press("끝내기")
+    screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
+    press("다시 하기"); screen("PLAY NONE", 20); throw(300); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
+    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
+    if (c := crashed()): fail(c[0])
+    sh(f"am force-stop {PKG}")
+
+def release():
+    spot = places()["게임 시작"][1]; sh(f"am force-stop {PKG}"); adb("uninstall", APP, ok=False); adb("install", "-r", RELEASE, wait=240); sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(9); clear(); shot("release-title")
+    x, y = .5, spot; sh(f"input tap {round(x * W)} {round(y * H)}"); time.sleep(2.5); sh(f"input swipe {W // 2} {round(H * .62)} {W // 2 + 380} {round(H * .25)} 300"); time.sleep(1.2); shot("release-play")
+    a, b = ((OUT / f"release-{n}.png").stat().st_size for n in ("title", "play")); assert min(a, b) > 300_000, f"pictures of the release build are nearly empty: {a}, {b}"
+    assert APP in sh("dumpsys activity activities | grep -m1 ResumedActivity"), "the release build is not in front"
+    if (c := crashed()): fail(c[0])
+
+if PART != "release": game()
+if PART != "game": release()
 say("everything passed")
