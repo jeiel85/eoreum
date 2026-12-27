@@ -42,6 +42,7 @@ def screen(want, wait=25): until(f"screen {want}", lambda: last("screen") == f"s
 def places(): return {n: (float(x), float(y)) for n, x, y in re.findall(r"([^|:]+):([\d.]+),([\d.]+)", last("places").removeprefix("places "))}
 size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; W, H = map(int, size)
 def press(name):
+    if APP not in sh("dumpsys window | grep mCurrentFocus", ok=False): clear()
     until(f"the button {name}", lambda: name in places(), 12); x, y = places()[name]; sh(f"input tap {round(x * W)} {round(y * H)}")
 def run(): m = re.match(r"run (\d+) (\d+) (\w+) (\w+) (\d+) score (\d+) low (\S+)", last("run")); return m.groups() if m else None
 def throw(dx, dy=-900):
@@ -68,6 +69,8 @@ def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(ext
 
 adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
 sh("settings put secure immersive_mode_confirmations confirmed", ok=False)
+# (A slow emulator's launcher likes to stop answering, and says so over the game. What happens to the game itself is read from the log: crashed().)
+sh("settings put global hide_error_dialogs 1", ok=False)
 adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11")
 screen("TITLE NONE", 60); clear(); shot("title")
 for name, over in (("기지", "CAMP"), ("전시관", "MUSEUM"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
