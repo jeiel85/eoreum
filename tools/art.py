@@ -1,38 +1,54 @@
-"""Turns the pictures in art/ into the game's resources.
+"""Turns the painted pictures in art/new/ into the game's pictures in assets/gfx/.
 
-python tools/art.py [--preview sheet.png]
-Each picture was drawn on one plain colour: that colour is taken away (see-through), the picture is cut to the thing itself and made small.
+python tools/art.py [--sheet preview.jpg]
+Things are painted on flat magenta: that is taken away, with its tint in the soft edges. A sheet holds six things in 3 columns and 2 rows; each is cut to itself.
 """
 import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from scipy.ndimage import label
+ROOT = Path(__file__).resolve().parent.parent; ART = ROOT / "art/new"; OUT = ROOT / "assets/gfx"; made = []
 
-ROOT = Path(__file__).resolve().parent.parent; ART = ROOT / "art"; RES = ROOT / "app/src/main/res/drawable-nodpi"
-RES.mkdir(parents=True, exist_ok=True)
+def clear(name):
+    rgb = np.asarray(Image.open(ART / f"{name}.png").convert("RGB")).astype(np.float32); ground = np.median(np.concatenate([rgb[:6].reshape(-1, 3), rgb[-6:].reshape(-1, 3), rgb[:, :4].reshape(-1, 3)]) if name != "ledge" else rgb[:6].reshape(-1, 3), axis=0)
+    # How magenta a place is: red and blue both well over green. Nothing painted has that.
+    pink = np.clip((np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1]) / max(1.0, min(ground[0], ground[2]) - ground[1]), 0, 1); a = 1 - np.clip((pink - .06) / .72, 0, 1)
+    out = np.clip((rgb - (1 - a[..., None]) * ground) / np.maximum(a[..., None], .08), 0, 255)
+    spill = np.maximum(0, np.minimum(out[..., 0], out[..., 2]) - out[..., 1]); out[..., 0] -= spill; out[..., 2] -= spill
+    a[a < .05] = 0; return np.dstack([out, a * 255]).astype(np.uint8)
+def save(im, name, quality=90):
+    im.save(OUT / f"{name}.png", optimize=True); made.append((name, im.size, (OUT / f"{name}.png").stat().st_size // 1024))
+def six(sheet, names, longest, same=False):
+    """The six things of a sheet. With `same`, all are made smaller by one measure (poses of one figure), else each to its longest side."""
+    px = clear(sheet); h, w = px.shape[:2]; solid = px[..., 3] > 40; marks, n = label(solid)
+    sizes = np.bincount(marks.ravel()); ys, xs = np.indices(solid.shape); cut = []
+    middle = {k: (xs[marks == k].mean(), ys[marks == k].mean()) for k in range(1, n + 1) if sizes[k] > 60}
+    for k in range(6):
+        mine = [m for m, (x, y) in middle.items() if int(x * 3 / w) == k % 3 and int(y * 2 / h) == k // 3]; keep = np.isin(marks, mine); q = px.copy(); q[~keep] = 0
+        yy, xx = np.where(keep); cut.append(Image.fromarray(q, "RGBA").crop((int(xx.min()) - 2, int(yy.min()) - 2, int(xx.max()) + 3, int(yy.max()) + 3)))
+    one = longest / max(max(c.size) for c in cut)
+    for c, name in zip(cut, names): f = one if same else longest / max(c.size); save(c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS), name)
 
-def cut(name, longest, square=False, solid=.04):
-    """The thing of a picture without the plain colour around it: see-through where the colour is the ground's, with the ground's tint taken out of the soft edge."""
-    rgb = np.asarray(Image.open(ART / f"{name}.png").convert("RGB")).astype(np.float32)
-    edge = np.concatenate([rgb[:12].reshape(-1, 3), rgb[-12:].reshape(-1, 3), rgb[:, :12].reshape(-1, 3), rgb[:, -12:].reshape(-1, 3)]); ground = np.median(edge, axis=0)
-    far = np.sqrt(((rgb - ground) ** 2).sum(axis=2)); a = np.clip((far - 18) / 30, 0, 1); a = a * a * (3 - 2 * a)
-    clear = np.clip((rgb - (1 - a[..., None]) * ground) / np.maximum(a[..., None], .05), 0, 255)
-    ys, xs = np.where(a > solid); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-    if square:  # a round thing keeps its middle in the middle
-        half = max(x1 - x0, y1 - y0) // 2 + 4; cx, cy = (x0 + x1) // 2, (y0 + y1) // 2; x0, x1, y0, y1 = cx - half, cx + half, cy - half, cy + half
-    im = Image.fromarray(np.dstack([clear, a * 255]).astype(np.uint8), "RGBA").crop((int(x0), int(y0), int(x1), int(y1)))
-    scale = longest / max(im.size); im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
-    out = RES / f"{name.replace('-', '_')}.webp"; im.save(out, "WEBP", quality=90, method=6)
-    print(f"{name}: ground #{int(ground[0]):02X}{int(ground[1]):02X}{int(ground[2]):02X}, {im.size}, {out.stat().st_size // 1024} KB"); return im
-
-made = [cut("penguin", 520), cut("snowball", 160, square=True), cut("fish", 220)]
-# The picture behind the title screen: as it is, only smaller.
-title = Image.open(ART / "title.png").convert("RGB").resize((800, 1200), Image.LANCZOS); out = RES / "title.webp"; title.save(out, "WEBP", quality=84, method=6)
-print(f"title: {out.stat().st_size // 1024} KB")
-if "--preview" in sys.argv:
-    # Laid on a light and on a dark ground, to see the cut edges.
-    sheet = Image.new("RGB", (1900, 900), "#F6E7C8"); sheet.paste(Image.new("RGB", (1900, 450), "#1E2248"), (0, 450))
-    for top in (15, 465):
-        x = 15
-        for im in made: sheet.paste(im, (x, top), im); x += im.width + 12
-    sheet.save(sys.argv[sys.argv.index("--preview") + 1])
+want = set(a for a in sys.argv[1:] if not a.startswith("--") and "." not in a)
+def have(n): return (ART / f"{n}.png").exists() and (not want or n in want)
+if have("back"): save(Image.open(ART / "back.png").convert("RGB").resize((1024, 1536), Image.LANCZOS), "back")
+if have("title"): save(Image.open(ART / "title.png").convert("RGB"), "title")
+if have("ledge"):
+    p = clear("ledge"); rows = np.where((p[..., 3] > 40).mean(axis=1) > .001)[0]; im = Image.fromarray(p[rows[0]:], "RGBA"); full = np.where((p[..., 3] > 128).mean(axis=1) > .97)[0][0] - rows[0]
+    print("ledge: snow begins at", round(full / im.height, 3), "of its height"); save(im, "ledge")
+if have("poses"): six("poses", [f"pose{k}" for k in range(6)], 512, same=True)
+for n, sheet in enumerate(("finds1", "finds2", "finds3")):
+    if have(sheet): six(sheet, [f"find{n * 6 + k}" for k in range(6)], 420)
+for n, sheet in enumerate(("cards1", "cards2")):
+    if have(sheet): six(sheet, [f"card{n * 6 + k}" for k in range(6)], 300)
+if have("items"): six("items", [f"item{k}" for k in range(6)], 150)
+if have("fusions"): six("fusions", [f"fusion{k}" for k in range(6)], 300)
+print("\n".join(f"{n} {s} {k} KB" for n, s, k in made))
+if "--sheet" in sys.argv:
+    W = 1500; board = Image.new("RGB", (W, 1500), (61, 121, 124)); x = y = row = 0
+    for n, _, _ in made:
+        im = Image.open(OUT / f"{n}.png").convert("RGBA"); im.thumbnail((240, 240))
+        if x + im.width > W: x = 0; y += row; row = 0
+        board.paste(im, (x, y), im); x += im.width + 8; row = max(row, im.height + 8)
+    board.crop((0, 0, W, y + row)).save(sys.argv[sys.argv.index("--sheet") + 1], quality=88)

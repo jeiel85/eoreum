@@ -4,4 +4,4 @@ dependencyResolutionManagement {
   repositories { google(); mavenCentral() }
 }
 rootProject.name = "eoreum"
-include(":app")
+include(":app", ":game", ":desktop")
