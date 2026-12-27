@@ -163,7 +163,8 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
                 flown += dt; emit(dt); stepBalls(dt); stepLances(dt); stepWave(dt); settle(); stepPieces(dt)
                 if (phase == Phase.FLY && waiting == 0 && balls.isEmpty() && lances.isEmpty() && pieces.isEmpty() && wave < 0f) { rest += dt; if (rest > .12f) turn() }
             }
-            Phase.FREED -> { stepBalls(dt); stepPieces(dt); stepFinale(dt) }
+            // (The clock goes on: a snowball that would never come down is called back here too.)
+            Phase.FREED -> { flown += dt; stepBalls(dt); stepPieces(dt); stepFinale(dt) }
             else -> slide(dt)
         }
     }

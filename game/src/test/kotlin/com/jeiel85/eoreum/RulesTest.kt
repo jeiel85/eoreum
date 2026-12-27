@@ -96,4 +96,16 @@ class RulesTest {
     @Test fun `a stomp cuts necks and leaves the lumps`() {
         for (stage in 1..40) { val by = Rules.STOMP * Rules.hp(stage, Kind.ICE); assertTrue(by >= Rules.hp(stage, Kind.SNOW)); assertTrue(by < Rules.hp(stage, Kind.ICE)) }
     }
+    @Test fun `once the find is out the glacier is soon over`() {
+        val rng = Random(8); var freed = 0; var longest = 0f
+        for (seed in 1..160) {
+            val run = Run(seed); var throws = 0
+            while (run.phase != Phase.CRUSHED && run.phase != Phase.CLEAR && throws++ < 60) {
+                while (run.top != run.goal) run.step(1f / 120); run.fire(rng.nextFloat() * 2.4f - 1.2f); var t = 0f; var out = 0f
+                while (run.phase == Phase.FLY || run.phase == Phase.FREED) { run.step(1f / 120); run.events.clear(); t += 1f / 120; if (run.phase == Phase.FREED) out += 1f / 120; assertTrue("seed $seed: a volley without end (${run.phase}, $t s)", t < 60f) }
+                if (out > 0f) { freed++; longest = maxOf(longest, out) }
+            }
+        }
+        assertTrue("$freed finds, the longest took $longest s", freed > 40 && longest < 12f)
+    }
 }

@@ -41,7 +41,6 @@ def until(what, test, wait=25):
     fail(f"waited {wait} s for {what}; screen: {last('screen')!r}, run: {last('run')!r}")
 def screen(want, wait=25): until(f"screen {want}", lambda: last("screen") == f"screen {want}", wait); time.sleep(.25)
 def places(): return {n: (float(x), float(y)) for n, x, y in re.findall(r"([^|:]+):([\d.]+),([\d.]+)", last("places").removeprefix("places "))}
-size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; W, H = map(int, size)
 def press(name):
     if APP not in sh("dumpsys window | grep mCurrentFocus", ok=False): clear()
     until(f"the button {name}", lambda: name in places(), 12); x, y = places()[name]; sh(f"input tap {round(x * W)} {round(y * H)}")
@@ -49,7 +48,7 @@ def run(): m = re.match(r"run (\d+) (\d+) (\w+) (\w+) (\d+) score (\d+) low (\S+
 def throw(dx, dy=-900):
     """Drags to one side and lets go; waits until the volley is over."""
     until("a glacier at rest", lambda: run() and run()[2] == "AIM" and run()[3] == "still", 20); before = int(run()[1]); x, y = W // 2, round(H * .62); sh(f"input swipe {x} {y} {min(W - 20, max(20, x + dx))} {y + dy} 260")
-    until("a throw", lambda: int(run()[1]) == before + 1 or run()[2] != "AIM", 8); until("the end of a volley", lambda: run()[2] != "FLY" and run()[2] != "FREED", 40)
+    until("a throw", lambda: int(run()[1]) == before + 1 or run()[2] != "AIM", 8); until("the end of a volley", lambda: run()[2] != "FLY" and run()[2] != "FREED", 90)
 def cards(): return [k for k in places() if k not in ("멈춤", "다시 뽑기")]
 def pick():
     """The find and the cards come up one after another; takes the first card, and a second one where the glacier was worth two."""
@@ -75,6 +74,9 @@ adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
 sh("settings put secure immersive_mode_confirmations confirmed", ok=False)
 # (A slow emulator's launcher likes to stop answering, and says so over the game. What happens to the game itself is read from the log: crashed().)
 sh("settings put global hide_error_dialogs 1", ok=False)
+# (An emulator that draws without a graphics card is slow: with fewer points the same screen goes several times as fast. A phone is left as it is.)
+if "sdk" in sh("getprop ro.product.model").lower(): sh("wm size 720x1600; wm density 280"); time.sleep(3)
+size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; W, H = map(int, size)
 adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11")
 screen("TITLE NONE", 60); clear(); shot("title")
 
