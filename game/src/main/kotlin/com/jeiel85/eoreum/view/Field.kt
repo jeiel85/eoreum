@@ -295,7 +295,7 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     private fun hud(left: Float, vw: Float) {
         val top = high - topGap - .1f
         kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .92f); kit.batch.draw(kit.fade, left - 1, high - 4.2f, vw + 2, 4.2f)
-        kit.write("%,d".format((shown + .5f).toInt()), WHOLE / 2, top - .95f, 1.25f + tally * .06f, px, Ink.SNOW, shade = Ink.NIGHT)
+        kit.write(commas((shown + .5f).toInt()), WHOLE / 2, top - .95f, 1.25f + tally * .06f, px, Ink.SNOW, shade = Ink.NIGHT)
         kit.write("빙하 ${run.stage}", max(left + .45f, .25f), top - .9f, .72f, px, Ink.APRICOT, Align.left, shade = Ink.NIGHT)
         if (run.mood != Mood.PLAIN) kit.write(Words.name(run.mood), max(left + .45f, .25f), top - 1.6f, .46f, px, Ink.SNOW, Align.left, big = false)
         if (!taught && run.stage == 1 && run.phase == Phase.AIM && run.throws < 2) {
