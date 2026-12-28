@@ -63,6 +63,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var said = ""
     private var asked = 0
     private var still = 0f
+    /** For so long a screen that came up by itself takes no touches: a finger still busy with the game would press what it never saw. */
+    private var calm = 0f
     private var placed = ""
     /** The line of the run that was last written down, and whether what this glacier held has been handed over. */
     private var put = ""; private var paid = false
@@ -79,7 +81,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             private fun out(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return field!!.cam.unproject(v) }
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
-                host.tell("touch $x,$y"); if (still > 0f) return true
+                host.tell("touch $x,$y"); if (still > 0f || calm > 0f) return true
                 if (pointer != 0) return true
                 if (place == Place.LOGO) { if (waiting.isEmpty()) go(Place.TITLE); return true }
                 onField = !at(x, y).let { ui.down(it.x, it.y) } && place == Place.PLAY && over == Over.NONE
@@ -101,7 +103,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         field = Field(kit, painter, ears, run).also { it.taught = save.runs > 0; it.what = what; it.find = "find$what" }; revived = p[1] == "1"; paid = p[2] == "1"; fresh = p[3] == "1"; put = run.mark
     }
     private fun go(to: Place) { place = to; since = 0f; show(Over.NONE) }
-    fun show(o: Over) { over = o; opened = 0f }
+    fun show(o: Over) { calm = if (place == Place.PLAY && over == Over.NONE && o != Over.NONE && o != Over.PAUSE) .45f else 0f; over = o; opened = 0f }
     /** The back key: closes what is open, stops the game, and from the title leaves. */
     fun back() { when {
         place == Place.LOGO -> go(Place.TITLE)
@@ -134,7 +136,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     }
     override fun render() {
         val dt = if (tick > 0f) tick else Gdx.graphics.deltaTime.coerceAtMost(1f / 20)
-        since += dt; opened += dt; if (still > 0f) still -= dt; keepUp(); if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
+        since += dt; opened += dt; if (still > 0f) still -= dt; if (calm > 0f) calm -= if (tick > 0f) tick else Gdx.graphics.deltaTime; keepUp(); if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
         val f = field
         ears.play(when { place == Place.LOGO -> ""; place == Place.PLAY && over != Over.RESULT -> "dig"; else -> "camp" }, dt, over != Over.NONE && place == Place.PLAY)
         if (place == Place.PLAY && f != null) {
