@@ -113,7 +113,7 @@ def game():
         if n == 2: shot("thrown")
         if run()[2] == "CLEAR": screen("PLAY CARDS", 12); break
         if run()[2] == "CRUSHED": screen("PLAY CRUSHED", 12); break
-    say(f"after {n} throws: {last('screen')}, {last('run')}")
+    say(f"after {n} throws: {last('screen')}, {last('run')}; the ice is drawn {last('grain') or 'as fine as the screen'}")
     if last("screen") == "screen PLAY CARDS":
         time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); lose(40)
     time.sleep(.6); shot("crushed")

@@ -51,7 +51,7 @@ class IcePainter : Disposable {
         fun corner(n: Int, c: Float, r: Float) { val x = c + dx - cx; val y = top - r - cy; v[n * 4] = cx + x * k - y * s; v[n * 4 + 1] = cy + x * s + y * k; v[n * 4 + 2] = c; v[n * 4 + 3] = r }
         corner(0, -.3f, to + .3f); corner(1, COLS + .3f, to + .3f); corner(2, COLS + .3f, from); corner(3, -.3f, from)
         quad.setVertices(v)
-        Gdx.gl.glEnable(GL20.GL_BLEND); Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        Gdx.gl.glEnable(GL20.GL_BLEND); Gdx.gl.glBlendFuncSeparate(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA, GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA)
         shader.bind()
         shader.setUniformMatrix("u_projTrans", proj); facet.bind(1); sheet.texture.bind(0)
         shader.setUniformi("u_cells", 0); shader.setUniformi("u_facet", 1); shader.setUniformf("u_size", COLS.toFloat(), sheet.rows.toFloat())

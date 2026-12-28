@@ -1,1 +1,1 @@
-Scores and call-outs now have a dark edge, so they can be read on any background.
+Made the ice lighter to draw, so that slower phones keep up.

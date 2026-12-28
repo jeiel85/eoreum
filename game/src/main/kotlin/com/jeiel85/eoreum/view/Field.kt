@@ -207,8 +207,11 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         // The ice, with what is frozen into it.
         glacier.of(run.ice, struck)
         val first = max(0f, floor(ABOVE - run.top - (high - FLOOR) - 1f))
-        painter.draw(cam.combined, glacier, up(run.top) + ABOVE, first, glacier.rows.toFloat(), unit, time, .6f)
-        b.begin()
+        fun ice() = painter.draw(cam.combined, glacier, up(run.top) + ABOVE, first, glacier.rows.toFloat(), unit / kit.grain, time, .6f)
+        if (kit.grain >= 1f) { ice(); b.begin() } else {
+            val p = kit.aside(::ice); b.begin(); b.setBlendFunction(GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA); b.setColor(Color.WHITE)
+            b.draw(p, cam.position.x - vw * zoom / 2, cam.position.y - vh * zoom / 2, vw * zoom, vh * zoom, 0f, 0f, 1f, 1f); b.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        }
         for (i in run.ice.item.indices) if (run.ice.item[i] != Item.NONE) frozen(run.ice.item[i], i % COLS + .5f, up(run.top + i / COLS + .5f))
         if (run.ice.kind.any { it == Kind.FIND }) { val at = run.ice.kind.indices.filter { run.ice.kind[it] == Kind.FIND }; locked(at.map { it % COLS + .5f }.average().toFloat(), up(run.top + at.map { it / COLS + .5f }.average().toFloat()), 0f) }
         b.end()

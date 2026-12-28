@@ -1,5 +1,6 @@
 package com.jeiel85.eoreum.view
 
+import com.badlogic.gdx.Application
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
@@ -114,9 +115,18 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private fun stage() { val f = field!!; f.what = save.next(f.run.seed, f.run.stage); f.find = "find${f.what}"; rerolled = false; taken = -1 }
     private fun home() { between { if (field?.run?.phase == Phase.CRUSHED) { field?.dispose(); field = null }; go(Place.TITLE) } }
 
+    /** How long a frame takes lately, and for how long that has been too much. */
+    private var pace = 1f / 60; private var slow = 0f
+    /** The ice is the heaviest thing here. On a phone that cannot draw it in time it is drawn coarser, in two steps, for as long as the app is open. */
+    private fun keepUp() {
+        if (place != Place.PLAY || over != Over.NONE || tick > 0f || kit.grain < .5f || Gdx.app.type != Application.ApplicationType.Android) return
+        val dt = Gdx.graphics.deltaTime; if (dt > .5f) return
+        pace += (dt - pace) * .05f; slow = if (pace > max(1f / 42, 1.5f / max(1, Gdx.graphics.displayMode.refreshRate))) slow + dt else max(0f, slow - dt)
+        if (slow > 1.5f) { kit.grain = if (kit.grain > .7f) .6f else .4f; slow = 0f; pace = 1f / 60; host.tell("grain ${kit.grain}") }
+    }
     override fun render() {
         val dt = if (tick > 0f) tick else Gdx.graphics.deltaTime.coerceAtMost(1f / 20)
-        since += dt; opened += dt; if (still > 0f) still -= dt; if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
+        since += dt; opened += dt; if (still > 0f) still -= dt; keepUp(); if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
         val f = field
         ears.play(when { place == Place.LOGO -> ""; place == Place.PLAY && over != Over.RESULT -> "dig"; else -> "camp" }, dt, over != Over.NONE && place == Place.PLAY)
         if (place == Place.PLAY && f != null) {

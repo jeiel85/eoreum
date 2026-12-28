@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
     val game = Game(Bare()).also { it.seed = args[2].toInt(); it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
-            game.start(); val field = game.field!!; val run = field.run
+            System.getenv("GRAIN")?.let { game.kit.grain = it.toFloat() }; game.start(); val field = game.field!!; val run = field.run
             repeat(stage - 1) { run.deck.take(run.offer().first()); run.next() }
             val buffer = FrameBuffer(Pixmap.Format.RGBA8888, WIDE, TALL, false); var t = 0f; var next = from; var held = 0f; var n = 0; var best = 0f
             while (t < until) {

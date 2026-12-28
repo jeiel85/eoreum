@@ -2,6 +2,7 @@ package com.jeiel85.eoreum.view
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.BitmapFont
@@ -10,8 +11,10 @@ import com.badlogic.gdx.graphics.g2d.PixmapPacker
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.utils.Align
+import com.badlogic.gdx.utils.BufferUtils
 import com.badlogic.gdx.utils.Disposable
 import com.badlogic.gdx.utils.TimeUtils
 import kotlin.math.abs
@@ -90,7 +93,23 @@ class Kit : Disposable {
         while (w.isNotEmpty() && TimeUtils.millis() < end) picture(w.removeFirst())
         return w.isEmpty()
     }
-    fun ready(name: String) = Gdx.files.internal("gfx/$name.png").exists()
+    /** Whether there is such a picture. (Remembered: to look for it means to open the app's package, and this is asked for everything in every frame.) */
+    private val there = HashMap<String, Boolean>()
+    fun ready(name: String) = there.getOrPut(name) { Gdx.files.internal("gfx/$name.png").exists() }
+
+    /** How finely the heaviest thing is drawn: 1 is as fine as the screen. Game lowers it on a phone that cannot keep up. */
+    var grain = 1f
+    private var side: FrameBuffer? = null
+    private val was = BufferUtils.newIntBuffer(16); private val port = BufferUtils.newIntBuffer(16)
+    /** Draws onto an empty picture `grain` times the size of the screen, and gives that picture, its colours already multiplied by how much they cover. What was being drawn on before is drawn on again afterwards. */
+    fun aside(draw: () -> Unit): Texture {
+        Gdx.gl.glGetIntegerv(GL20.GL_FRAMEBUFFER_BINDING, was); Gdx.gl.glGetIntegerv(GL20.GL_VIEWPORT, port)
+        val w = max(16, (port[2] * grain).toInt()); val h = max(16, (port[3] * grain).toInt())
+        val to = side?.takeIf { it.width == w && it.height == h } ?: run { side?.dispose(); FrameBuffer(Pixmap.Format.RGBA8888, w, h, false).also { it.colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear); side = it } }
+        to.bind(); Gdx.gl.glViewport(0, 0, w, h); Gdx.gl.glClearColor(0f, 0f, 0f, 0f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT); draw()
+        Gdx.gl.glBindFramebuffer(GL20.GL_FRAMEBUFFER, was[0]); Gdx.gl.glViewport(port[0], port[1], port[2], port[3])
+        return to.colorBufferTexture
+    }
 
     /** A font so many pixels high (made once for each size asked for, sizes rounded so that there are few). */
     private fun font(big: Boolean, pixels: Float): BitmapFont {
@@ -127,5 +146,5 @@ class Kit : Disposable {
         box(x + cut, y, w - 2 * cut, h, color, alpha); box(x, y + cut, cut, h - 2 * cut, color, alpha); box(x + w - cut, y + cut, cut, h - 2 * cut, color, alpha)
         for ((cx, cy) in arrayOf(x + cut to y + cut, x + w - cut to y + cut, x + cut to y + h - cut, x + w - cut to y + h - cut)) draw(disc, cx, cy, cut * 2, cut * 2, 0f, color, alpha)
     }
-    override fun dispose() { batch.dispose(); pictures.values.forEach { it.texture.dispose() }; fonts.values.forEach { it.dispose() }; letters.pages.forEach { it.texture?.dispose() }; letters.dispose(); title.dispose(); words.dispose(); (listOf(dot, disc, rough, soft, streak, fade) + puff + shard).forEach { it.texture.dispose() } }
+    override fun dispose() { batch.dispose(); side?.dispose(); pictures.values.forEach { it.texture.dispose() }; fonts.values.forEach { it.dispose() }; letters.pages.forEach { it.texture?.dispose() }; letters.dispose(); title.dispose(); words.dispose(); (listOf(dot, disc, rough, soft, streak, fade) + puff + shard).forEach { it.texture.dispose() } }
 }
