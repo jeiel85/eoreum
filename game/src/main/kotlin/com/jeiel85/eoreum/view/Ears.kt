@@ -8,7 +8,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Every sound but the music. (All are read at the start: Android reads them in the background, and one that is not read yet stays silent.) */
-internal val SOUNDS = listOf("tap", "break", "throw", "snap", "crash", "crashbig", "crashsmall", "clink", "land", "blast", "bolt", "split", "stomp", "button", "aim", "alarm", "buy", "card", "clear", "crush", "fish", "freed", "fuse", "grind", "no", "over", "plus", "ready", "take", "thud")
+internal val SOUNDS = listOf("tap", "break", "throw", "snap", "crash", "crashbig", "crashsmall", "clink", "land", "blast", "bolt", "split", "stomp", "button", "aim", "alarm", "buy", "card", "clear", "crush", "fish", "freed", "fuse", "grind", "no", "over", "plus", "ready", "gull", "take", "thud")
 
 /** Plays the sounds and the music, and shakes the hand, as far as the player wants them. */
 class Ears(private val host: Host) : Feel, Disposable {

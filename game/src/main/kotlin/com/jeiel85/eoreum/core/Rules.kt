@@ -54,6 +54,19 @@ object Rules {
 
     fun dropScore(cells: Int) = cells * 20 + cells * cells
     const val CARDS = 3
+
+    /** From the second glacier on a gull comes by after one throw in so many, if there is so much room under the ice; it stays for so many throws. */
+    const val VISITS = 5
+    const val ROOM = 4.6f
+    const val STAYS = 2
+    const val GULL = 2.6f
+    /** So large a part of the snowballs of one throw must hit it, or it keeps its bag: with dozens of them under way some always do. */
+    const val STUBBORN = .65f
+    /** How near a snowball has to come, and what is in the bag. */
+    const val WIDE = .85f
+    const val LOOT_FISH = 4
+    const val LOOT_SNOW = 2
+    const val LOOT_SCORE = 500
 }
 
 enum class Kind(val breaks: Boolean) { NONE(false), SNOW(true), ICE(true), DEEP(true), ROCK(false), FIND(false) }

@@ -124,6 +124,8 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         if (run.phase == Phase.AIM) camp += (run.stand - camp) * min(1f, dt * 10f)
         prize?.let { p -> p[3] -= 34f * dt; p[1] += p[3] * dt; p[2] += p[4] * dt; val rest = GROUND + 1.25f; if (p[1] < rest) { p[1] = rest; if (p[3] < -4f) { bits.snow(p[0], GROUND + .2f, 16, 6f, 1.3f); feel.sound("thud", .8f); shake = max(shake, .3f) }; p[3] *= -.32f; p[2] *= .3f; p[4] = 0f } }
         shown += (run.score - shown) * min(1f, dt * 9f); tally = max(0f, tally - dt * 3f)
+        peck = max(0f, peck - dt)
+        birds.removeAll { b -> b.age += dt; if (b.name.isNotEmpty()) b.vy -= 26f * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.age > 1.8f || b.y < GROUND + .3f }
         if (run.phase == Phase.CLEAR || run.phase == Phase.CRUSHED) since += dt else since = 0f
         pose = when {
             run.phase == Phase.FREED || run.phase == Phase.CLEAR -> 3
@@ -140,10 +142,12 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
     private fun note(n: Int): Float { val five = intArrayOf(0, 2, 4, 7, 9); val k = if (n <= 7) n else 5 + n % 3; return Math.pow(2.0, (five[k % 5] + 12 * (k / 5)) / 12.0).toFloat() * .75f }
     private fun jolt(by: Float) { shake = max(shake, by) }
 
+    /** Whoever else wants to know what happens (the goals). */
+    var seen: (Event) -> Unit = {}
     private fun hear() {
         if (run.events.isEmpty()) return
         val all = run.events; run.events = ArrayList()
-        for (e in all) when (e) {
+        for (e in all) { seen(e); when (e) {
             is Event.Throw -> { feel.sound("throw", .35f, .92f + dice.nextFloat() * .16f); if (e.left % 3 == 0) { pose = 2; posed = 0f } }
             is Event.Knock -> { if (e.cell < struck.size) struck[e.cell] = .8f; val hard = e.kind == Kind.ROCK || e.kind == Kind.FIND; bits.shards(e.x, up(e.y), if (hard) 1 else 2, 3.6f, if (hard) Ink.TEAL else Ink.PALE, .05f, .5f); feel.sound(if (hard) "clink" else "tap", .3f, .9f + dice.nextFloat() * .25f) }
             is Event.Break -> {
@@ -168,12 +172,16 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
             is Event.Stomp -> { bits.snow(camp, GROUND + .2f, 26, 9f, 1.6f, spread = 1.4f, up = 4f); jolt(.8f); stop = .06f }
             is Event.Ready -> { feel.sound("ready"); feel.knock(40, .5f); rings += Ring(buttonX, buttonY, 2.4f, Ink.ORANGE, .5f) }
             is Event.Down -> feel.sound("grind", .5f)
+            is Event.Visit -> { feel.sound("gull"); bits.word("도둑갈매기!", WHOLE / 2, 7.4f, .95f, Ink.APRICOT, 1.8f); bits.word("한 번에 ${run.gull?.whole ?: 2}개 맞히면 짐을 떨어뜨려요", WHOLE / 2, 6.4f, .5f, Ink.SNOW, 1.8f) }
+            is Event.Pecked -> { feel.sound("tap", .8f, .7f); peck = .16f; bits.shards(e.x, up(e.y), 2, 4f, Ink.DARK, .3f, .5f) }
+            is Event.Away -> { feel.sound("gull", .5f, .85f); birds += Bird(e.x, up(e.y), e.way * 8f, 5f, "", 0f) }
+            is Event.Caught -> { feel.sound("gull", 1f, 1.3f); feel.knock(60, .8f); jolt(.3f); stop = max(stop, .05f); bits.shards(e.x, up(e.y), 12, 7f, Ink.DARK, .5f, .8f); birds += Bird(e.x, up(e.y), -e.way * 3f, 7f, "gull3", e.way * 260f); birds += Bird(e.x, up(e.y) - 1f, 0f, 2f, "gull4", 40f); if (e.snow > 0) { bits.word("눈덩이 +${e.snow}", e.x, up(e.y) + .6f, .72f, Ink.SNOW); feel.sound("plus", .9f) } }
             is Event.Danger -> { feel.sound("alarm", .7f); feel.knock(70, .5f) }
             is Event.Crushed -> { jolt(1f); feel.sound("crush"); feel.knock(220, 1f); bits.snow(WHOLE / 2, 0f, 60, 12f, 2.4f, spread = 5f) }
             is Event.Freed -> { slow = .7f; punch = 1f; flash = .35f; feel.sound("freed"); feel.knock(60, .8f) }
             is Event.Finale -> { bits.shards(e.x, up(e.y), 3, 8f, Ink.SEA); feel.sound("break", .35f, note(run.combo / 2 % 25)); jolt(.12f) }
             is Event.Clear -> { feel.sound("clear"); if (e.bonus > 0) bits.word("${e.throws}번 만에 +${e.bonus}", WHOLE / 2, 9f, .9f, Ink.APRICOT, 1.8f) }
-        }
+        } }
     }
 
     private fun crash(e: Event.Crash) {
@@ -226,7 +234,7 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
             b.end()
         }
         b.begin()
-        danger(); aiming(unit); waves(); balls(); ground(left, vw); bits.draw(); marks(unit); bits.words(px)
+        danger(); aiming(unit); waves(); gulls(); balls(); ground(left, vw); bits.draw(); marks(unit); bits.words(px)
         if (flash > 0f) kit.box(left - 1, low - 1, vw + 2, vh + 2, Ink.SUN, flash * .5f)
         b.end()
         // What is written on the screen does not shake.
@@ -267,6 +275,16 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         kit.draw(kit.disc, x + r * .12f, y - r * .16f, r * 2.25f, r * 2.25f, 0f, Ink.NIGHT, .55f)
         kit.draw(kit.disc, x, y, r * 2, r * 2, 0f, if (hot) Ink.RUST else Ink.SEA); kit.draw(kit.rough, x - r * .16f, y + r * .18f, r * 1.7f, r * 1.7f, x * 60, if (hot) Ink.ORANGE else Ink.SNOW)
         if (hot) kit.draw(kit.disc, x - r * .25f, y + r * .3f, r * .8f, r * .8f, 0f, Ink.SUN)
+    }
+    /** The gull with its bag, and those that are on their way out of the picture. */
+    private class Bird(var x: Float, var y: Float, val vx: Float, var vy: Float, val name: String, val spin: Float) { var age = 0f }
+    private val birds = ArrayList<Bird>()
+    /** It was hit just now. */
+    private var peck = 0f
+    private fun gull(name: String, x: Float, y: Float, way: Int, turn: Float = 0f) { if (!kit.ready(name)) return; val p = kit.picture(name); /* (The bag on its own is drawn as large as in the claws.) */ val s = GULL / 320f * if (name == "gull4") .52f else 1f; kit.draw(p, x, y, p.regionWidth * s * way, p.regionHeight * s, turn) }
+    private fun gulls() {
+        val flap = "gull${intArrayOf(0, 1, 2, 1)[(time * 9f).toInt() % 4]}"; run.gull?.let { val y = up(it.y) + sin(time * 5f) * .14f; gull(flap, it.x + sin(time * 60f) * peck * .6f, y, it.way); kit.write("${it.need}", it.x, y + 1.75f, .62f + peck, px, if (it.need < it.whole) Ink.APRICOT else Ink.SNOW, shade = Ink.NIGHT) }
+        for (b in birds) gull(b.name.ifEmpty { flap }, b.x, b.y, if (b.vx < 0f == b.name.isEmpty()) -1 else 1, b.age * b.spin)
     }
     private fun balls() {
         for (o: Ball in run.balls) { val y = up(o.y); val long = 1.5f; kit.draw(kit.streak, o.x - o.vx / 25f * long / 2, y + o.vy / 25f * long / 2, long, o.r * 1.7f, MathUtils.atan2(-o.vy, o.vx) * MathUtils.radiansToDegrees, if (o.hot) Ink.ORANGE else Ink.SEA, .75f) }
@@ -311,5 +329,5 @@ class Field(private val kit: Kit, private val painter: IcePainter, private val f
         if (kit.ready("card8")) kit.draw(kit.picture("card8"), x, y + .05f, r * 1.25f, r * 1.25f, 0f, Color.WHITE, if (run.ready) 1f else .55f)
     }
     override fun dispose() { glacier.dispose(); falling.values.forEach { it.dispose() } }
-    private companion object { const val ABOVE = 14; /** How far down its picture the snow of the ledge begins. */ const val LEDGE_TOP = .317f; const val HERO = 3.3f }
+    private companion object { const val ABOVE = 14; /** How far down its picture the snow of the ledge begins. */ const val LEDGE_TOP = .317f; const val HERO = 3.3f; /** How wide the gull is, in cells. */ const val GULL = 3.1f }
 }

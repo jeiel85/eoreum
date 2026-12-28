@@ -18,6 +18,8 @@ class Ball(var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Floa
     var lives = 0
     /** Came out of another that split: it does not split again of itself. */
     var child = false
+    /** It has hit the gull already: each counts once. */
+    var pecked = false
     var age = 0f
     var melted = 0
     /** The cell it struck last, and how long ago: one strike is one knock. */
@@ -34,6 +36,9 @@ class Piece(val cells: IntArray, val kinds: Array<Kind>, val items: Array<Item>,
     var speed = 0f
     val find = kinds.any { it == Kind.FIND }
 }
+
+/** A thieving gull that flies to and fro under the ice with a bag. `way`: 1 to the right, -1 to the left; `snow`: there are snowballs in the bag, not fish; `left`: for so many throws it stays; `whole`: so many snowballs of one throw make it let go, `need`: so many are missing. */
+class Gull(var x: Float, var y: Float, var way: Int, val snow: Boolean, val whole: Int) { var left = Rules.STAYS; var need = whole }
 
 /** What happened, for the eyes, ears and hands. Places are on the field. */
 sealed interface Event {
@@ -52,6 +57,13 @@ sealed interface Event {
     data class Land(val x: Float, val first: Boolean) : Event
     data class Stomp(val x: Float) : Event
     data object Ready : Event
+    data object Visit : Event
+    /** A snowball hit the gull, and so many are missing. */
+    data class Pecked(val x: Float, val y: Float, val need: Int) : Event
+    /** The gull has had enough. */
+    data class Away(val x: Float, val y: Float, val way: Int) : Event
+    /** The gull was hit and let its bag go. (Fish are told on their own.) */
+    data class Caught(val x: Float, val y: Float, val way: Int, val snow: Int) : Event
     data class Down(val rows: Int) : Event
     data object Danger : Event
     data object Crushed : Event
@@ -78,6 +90,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
     val balls = ArrayList<Ball>()
     val lances = ArrayList<Lance>()
     val pieces = ArrayList<Piece>()
+    var gull: Gull? = null; private set
     private var waiting = 0
     private var angle = 0f
     private var gap = 0f
@@ -124,7 +137,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         if (stage > 1) rng = Random(seed * 31 + stage)
         mood = Mood.of(stage, rng); ice = carve(stage, rng, mood)
         top = -(ice.rows - Rules.SHOWN).toFloat(); goal = top
-        balls.clear(); lances.clear(); pieces.clear()
+        balls.clear(); lances.clear(); pieces.clear(); gull = null
         throws = 0; combo = 0; wave = -1f; phase = Phase.AIM; waiting = 0; plusThen = plus; fishThen = fish
         gauge = max(gauge, need * .12f * has(Gear.BOOTS))
         count = Rules.BALLS + extra + deck[Card.MORE] * Rules.MORE + plus; note()
@@ -149,7 +162,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         if (phase != Phase.AIM || top != goal) return false
         val most = PI.toFloat() / 2 - Rules.FLATTEST
         angle = to.coerceIn(-most, most)
-        waiting = count; gap = 0f; flown = 0f; met = 0f; combo = 0; landing = Float.NaN; phase = Phase.FLY; throws++; rest = 0f
+        waiting = count; gap = 0f; flown = 0f; met = 0f; combo = 0; landing = Float.NaN; phase = Phase.FLY; throws++; gull?.let { it.need = it.whole }; rest = 0f
         repeat(deck[Card.ICICLE]) { n -> lances += Lance((stand + (n - (deck[Card.ICICLE] - 1) / 2f) * 1.05f).coerceIn(.4f, COLS - .4f), FLOOR + n * .5f) }
         return true
     }
@@ -166,9 +179,9 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
 
     fun step(dt: Float) {
         when (phase) {
-            Phase.AIM -> { slide(dt); stepWave(dt); settle(); stepPieces(dt) }
+            Phase.AIM -> { slide(dt); stepWave(dt); settle(); stepPieces(dt); stepGull(dt) }
             Phase.FLY -> {
-                flown += dt; emit(dt); stepBalls(dt); stepLances(dt); stepWave(dt); settle(); stepPieces(dt)
+                flown += dt; emit(dt); stepBalls(dt); stepLances(dt); stepWave(dt); settle(); stepPieces(dt); stepGull(dt)
                 if (phase == Phase.FLY && waiting == 0 && balls.isEmpty() && lances.isEmpty() && pieces.isEmpty() && wave < 0f) { rest += dt; if (rest > .12f) turn() }
             }
             // (The clock goes on: a snowball that would never come down is called back here too.)
@@ -188,6 +201,23 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         events += Event.Down(rows)
         phase = if (lowest + rows > Rules.LINE + .01f) Phase.CRUSHED else Phase.AIM
         if (phase == Phase.CRUSHED) { events += Event.Crushed; note() } else if (lowest + rows + Rules.creep(stage) > Rules.LINE + .01f) events += Event.Danger
+        if (phase == Phase.AIM) visit(lowest + rows) else gull = null
+    }
+
+    /** Whether a gull comes, stays or goes. (With dice of its own: the ice falls as it would without.) */
+    private fun visit(lowest: Float) {
+        gull?.let { if (--it.left <= 0 || FLOOR - lowest < Rules.ROOM) leave(); return }
+        val dice = Random(seed * 131 + stage * 17 + throws); if (stage < 2 || FLOOR - lowest < Rules.ROOM || dice.nextInt(Rules.VISITS) > 0) return
+        val right = dice.nextBoolean(); gull = Gull(if (right) -1.6f else COLS + 1.6f, FLOOR - 4f, if (right) 1 else -1, dice.nextInt(3) == 0, max(2, (count * Rules.STUBBORN + .5f).toInt())); events += Event.Visit
+    }
+    private fun leave() { gull?.let { events += Event.Away(it.x, it.y, it.way) }; gull = null }
+    private fun stepGull(dt: Float) {
+        val q = gull ?: return; q.x += q.way * Rules.GULL * dt; if (q.x > COLS - 1f) q.way = -1 else if (q.x < 1f) q.way = 1
+        q.y += (min(FLOOR - 2.6f, max(low + 1.5f, FLOOR - 5.6f)) - q.y) * min(1f, dt * 2f)
+    }
+    private fun snatch(q: Gull) {
+        gull = null; score += Rules.LOOT_SCORE; events += Event.Caught(q.x, q.y, q.way, if (q.snow) Rules.LOOT_SNOW else 0)
+        if (q.snow) plus += Rules.LOOT_SNOW else catch(Rules.LOOT_FISH, q.x, q.y)
     }
 
     private fun emit(dt: Float) {
@@ -216,6 +246,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
             if (b.x < b.r) { b.x = b.r; b.vx = abs(b.vx); wall = true } else if (b.x > COLS - b.r) { b.x = COLS - b.r; b.vx = -abs(b.vx); wall = true }
             if (b.y < b.r) { b.y = b.r; b.vy = abs(b.vy); wall = true }
             if (wall && b.vy < SPEED * .3f && rng.nextInt(3) == 0) events += Event.Wall(b.x, b.y)
+            gull?.let { if (!b.pecked && hypot(b.x - it.x, b.y - it.y) < Rules.WIDE + b.r) { b.pecked = true; if (--it.need <= 0) snatch(it) else events += Event.Pecked(b.x, b.y, it.need) } }
             if (!called) strike(b)
             if (b.y > FLOOR - b.r && b.vy > 0f) {
                 if (!called && b.lives < 1 && rng.nextFloat() < .2f * deck[Card.BOUNCE]) { b.lives++; b.y = FLOOR - b.r; b.vy = -abs(b.vy); trim(b); n++; continue }
@@ -424,7 +455,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
             val p = Piece(cells, Array(cells.size) { ice.kind[cells[it]] }, Array(cells.size) { ice.item[cells[it]] }, top)
             for (i in cells) ice.clear(i)
             pieces += p; events += Event.Loose(p)
-            if (p.find) { phase = Phase.FREED; finale = .5f; waiting = 0; events += Event.Freed }
+            if (p.find) { leave(); phase = Phase.FREED; finale = .5f; waiting = 0; events += Event.Freed }
         }
     }
 
@@ -475,6 +506,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         }
     }
 
+    /** (For bots and pictures: without the gull, which they do not think of.) */
     fun copy(): Run {
         val o = Run(0, deck.copy(), gear)
         o.rng = Random(rng.nextInt()); o.stage = stage; o.mood = mood; o.ice = ice.copy(); o.top = top; o.goal = goal; o.stand = stand; o.count = count; o.plus = plus

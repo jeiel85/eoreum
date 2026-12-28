@@ -43,6 +43,18 @@ for n, sheet in enumerate(("finds1", "finds2", "finds3")):
 for n, sheet in enumerate(("cards1", "cards2")):
     if have(sheet): six(sheet, [f"card{n * 6 + k}" for k in range(6)], 300)
 if have("items"): six("items", [f"item{k}" for k in range(6)], 150)
+if have("gull"):
+    six("gull", [f"gull{k}" for k in range(6)], 320, same=True)
+    # The three strokes of its wings: on sheets of one size, the bag in the same place on each, or the bird would jump.
+    three = [Image.open(OUT / f"gull{k}.png").convert("RGBA") for k in range(3)]; bags = []
+    for im in three: a = np.asarray(im)[..., 3] > 40; bags.append(int(np.where(a[int(im.height * .86):])[1].mean()))
+    left = max(bags); right = max(im.width - b for im, b in zip(three, bags)); high = max(im.height for im in three)
+    for k, (im, b) in enumerate(zip(three, bags)): s = Image.new("RGBA", (left + right, high)); s.paste(im, (left - b, high - im.height)); save(s, f"gull{k}")
+    # On the picture of the hit bird the bag is falling already: it goes, for the game draws the falling one (gull4) by itself.
+    q = np.asarray(Image.open(OUT / "gull3.png").convert("RGBA")).copy(); marks, n = label(q[..., 3] > 8, np.ones((3, 3)))
+    for m in range(2, n + 1):
+        if (marks == m).sum() > 1500 and np.where(marks == m)[0].min() > 200: q[marks == m] = 0
+    save(Image.fromarray(q, "RGBA"), "gull3")
 if have("fusions"): six("fusions", [f"fusion{k}" for k in range(6)], 300)
 print("\n".join(f"{n} {s} {k} KB" for n, s, k in made))
 if "--sheet" in sys.argv:

@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
 import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import com.jeiel85.eoreum.core.Phase
+import com.jeiel85.eoreum.core.Rules
 import com.jeiel85.eoreum.view.Bare
 import com.jeiel85.eoreum.view.Game
 import com.jeiel85.eoreum.view.Over
@@ -61,7 +62,7 @@ private fun look(run: com.jeiel85.eoreum.core.Run): Float {
 /** "pages <folder>": every screen once, as after some runs. */
 private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
     config.setInitialVisible(false); config.setWindowedMode(270, 600); config.disableAudio(true)
-    val host = Bare("0.3.0").also { it.write("save", "2;48210;9;6;512;3,2,1,0,1;2,1,1,0,3,0,1,0,0,1,0,0,0,0,0,0,0,0") }
+    val host = Bare("0.3.0").also { it.write("save", "2;48210;9;6;512;3,2,1,0,1;2,1,1,0,3,0,1,0,0,1,0,0,0,0,0,0,0,0"); it.write("goals", "1;1,1,1,1,1,0,1,0,0" + ",0".repeat(21) + ";5,7,8;1,0,18") }
     val game = Game(host).also { it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL; it.seed = 11 }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
@@ -69,11 +70,14 @@ private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
             fun wait(s: Float) { var t = 0f; buffer.begin(); while (t < s) { game.render(); t += 1f / 60 }; buffer.end() }
             fun shot(name: String, after: Float = 1f) { wait(after); buffer.begin(); val p = Pixmap.createFromFrameBuffer(0, 0, WIDE, TALL); buffer.end(); PixmapIO.writePNG(FileHandle("$out/%02d-$name.png".format(n++)), p, Deflater.BEST_SPEED, true); p.dispose() }
             shot("logo", .7f); wait(1.5f); shot("title")
-            for (o in listOf(Over.CAMP, Over.MUSEUM, Over.SETTINGS, Over.HOW, Over.CREDITS)) { game.show(o); shot(o.name.lowercase(), .3f) }
+            for (o in listOf(Over.GOALS, Over.CAMP, Over.MUSEUM, Over.SETTINGS, Over.HOW, Over.CREDITS)) { game.show(o); shot(o.name.lowercase(), .3f) }
             game.show(Over.NONE); game.ui.tap("게임 시작"); wait(.3f); game.start(); val run = game.field!!.run; val f = game.field!!
             fun throwing(until: Phase): Boolean { var k = 0; while (run.phase != until && k++ < 60) { while (run.phase == Phase.AIM && run.top != run.goal) wait(.02f); if (run.phase == Phase.AIM) { val a = if (until == Phase.CLEAR) look(run) else 1.4f; f.touch(run.stand + kotlin.math.sin(a) * 8, kotlin.math.cos(a) * 8); f.lift() }; var t = 0f; while ((run.phase == Phase.FLY || run.phase == Phase.FREED) && t < 20f) { wait(.05f); t += .05f }; if (game.over == Over.CARDS || game.over == Over.CRUSHED) break }; return run.phase == until }
             throwing(Phase.CLEAR); shot("cards", 2.4f); game.ui.tap(game.ui.places.split("|").map { it.substringBefore(":") }.first { it != "멈춤" }); wait(1f); game.show(Over.PAUSE); shot("pause", .3f); game.show(Over.NONE)
-            throwing(Phase.CRUSHED); shot("crushed", 2f); game.ui.tap("끝내기"); shot("result", 1.4f); println("$n pages"); buffer.dispose(); Gdx.app.exit()
+            throwing(Phase.CRUSHED); shot("crushed", 2f); game.ui.tap("끝내기"); shot("result", 1.4f)
+            // The gull with its bag, and hit.
+            game.seed = 0; do { game.seed++; game.start(); val r = game.field!!.run; r.next(); r.fire(1.2f); while (r.phase == Phase.FLY) r.step(1f / 60) } while (game.field!!.run.gull == null && game.seed < 99); shot("gull", .9f)
+            val q = game.field!!.run; var k = 0; while (q.gull != null && k++ < 400) { q.gull!!.let { b -> if (b.x in 2f..Rules.COLS - 2f && q.phase == Phase.AIM && q.top == q.goal) q.fire(kotlin.math.atan2(b.x + b.way * Rules.GULL * .45f - q.stand, Rules.FLOOR - b.y)) }; wait(.02f) }; shot("caught", .25f); println("$n pages"); buffer.dispose(); Gdx.app.exit()
         }
     }, config)
 }

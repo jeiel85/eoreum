@@ -63,6 +63,8 @@ S["blast"] = lambda: (room(mix((0, boom(210, 45, .55, 8), 1.5), (0, noise(.02), 
 S["bolt"] = lambda: (mix((0, high(noise(.22) * (rng.random(int(R * .22)) > .55), 1500) * decay(.22, 20), .9), (0, np.sign(np.sin(2 * np.pi * np.cumsum(np.linspace(2200, 240, int(R * .16))) / R)) * decay(.16, 22), .35)), .55)
 S["plus"] = lambda: (mix(*[(i * .06, bar(hz(n), .4, 9), .7) for i, n in enumerate((79, 83, 86, 91))]), .65)
 S["fish"] = lambda: (mix((0, np.sin(2 * np.pi * np.cumsum(420 + 700 * t(.09) / .09) / R) * decay(.09, 18, .004), .8), (.07, np.sin(2 * np.pi * np.cumsum(620 + 900 * t(.1) / .1) / R) * decay(.1, 20, .004), .8)), .55)
+def cry(f, s): x = t(s); w = 2 * np.pi * np.cumsum(f * (1.25 - .45 * x / s + .05 * np.sin(2 * np.pi * 38 * x))) / R; return (np.sign(np.sin(w)) * .35 + np.sin(w) + .5 * np.sin(2 * w)) * np.sin(np.pi * np.minimum(1, x / s)) ** .6
+S["gull"] = lambda: (room(band(mix((0, cry(980, .17), .8), (.2, cry(1060, .2), 1), (.43, cry(900, .26), .7)), 600, 5200), .5, .25), .6)
 S["land"] = lambda: (mix((0, low(noise(.09), 1500) * decay(.09, 45), 1), (0, boom(170, 90, .07, 45), .7)), .5)
 S["thud"] = lambda: (room(mix((0, boom(130, 50, .4, 9), 1.3), (0, low(noise(.35), 1200) * decay(.35, 14), 1)), .4, .2), .85)
 S["stomp"] = lambda: (room(mix((0, boom(120, 34, .9, 4.5), 1.6), (0, low(noise(.5), 700) * decay(.5, 9), 1.2), (.05, band(noise(1.1), 200, 5200) * np.sin(np.pi * t(1.1) / 1.1) ** 1.2 * np.linspace(.3, 1, int(R * 1.1)), .5), (.1, grains(1.1, 120, 1500, 7000, 5, lambda u: .4 + u), .5)), .9, .3), .98)

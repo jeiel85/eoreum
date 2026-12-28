@@ -3,7 +3,9 @@ package com.jeiel85.eoreum.view
 import com.jeiel85.eoreum.core.Card
 import com.jeiel85.eoreum.core.Fusion
 import com.jeiel85.eoreum.core.Gear
+import com.jeiel85.eoreum.core.Goal
 import com.jeiel85.eoreum.core.Mood
+import com.jeiel85.eoreum.core.Watch
 
 /** What things are called and what they do, as the player reads it. */
 object Words {
@@ -27,6 +29,12 @@ object Words {
         Card.BOUNCE -> "${level * 20}% 다시 튐"
         Card.ICICLE -> "꿰뚫는 고드름 ${level}개"
         Card.HOT -> "${maxOf(2, 7 - level)}개마다 하나"
+    }
+    fun goal(g: Goal) = when (g) {
+        Goal.BREAK_100 -> "얼음 ${g.need}칸 깨거나 떨어뜨리기"; Goal.FALL_12, Goal.FALL_25, Goal.FALL_40 -> "한 번에 ${g.need}칸 떨어뜨리기"; Goal.COMBO_80, Goal.COMBO_200 -> "한 번 던져 ${g.need}칸 부수기"; Goal.BOMB_5 -> "다이너마이트 ${g.need}개 터뜨리기"
+        Goal.STAGE_1, Goal.STAGE_2, Goal.STAGE_4, Goal.STAGE_6, Goal.STAGE_8, Goal.STAGE_10, Goal.STAGE_13 -> "한 번 나가서 빙하 ${g.need}개 뚫기"; Goal.QUICK_1 -> "${Watch.FEW}번 안에 던져 빙하 뚫기"; Goal.QUICK_3 -> "한 번 나가서 ${Watch.FEW}번 안에 뚫기 ${g.need}번"
+        Goal.FISH_10, Goal.FISH_80 -> "물고기 ${g.need}마리 모으기"; Goal.PLUS_3 -> "눈덩이 ${g.need}개 줍기"; Goal.STOMP_2 -> "발구르기 ${g.need}번"; Goal.GULL_1, Goal.GULL_5 -> "도둑갈매기 ${g.need}마리 맞히기"; Goal.SCORE_20, Goal.SCORE_100 -> "한 번 나가서 ${commas(g.need)}점"
+        Goal.FIND_6, Goal.FIND_12, Goal.FIND_18 -> "유물 ${g.need}가지 모으기"; Goal.FUSE_1 -> "카드 융합하기"; Goal.FUSE_2 -> "한 번 나가서 카드 융합 ${g.need}번"; Goal.CARD_6 -> "카드 하나를 ${g.need}단계까지"
     }
     fun name(f: Fusion) = when (f) { Fusion.THUNDER -> "벼락 폭탄"; Fusion.AVALANCHE -> "눈사태"; Fusion.SWARM -> "눈덩이 떼"; Fusion.LANCE -> "얼음 창"; Fusion.METEOR -> "불타는 별" }
     fun effect(f: Fusion) = when (f) { Fusion.THUNDER -> "번개 맞은 곳이 폭발"; Fusion.AVALANCHE -> "낙하 충전 두 배"; Fusion.SWARM -> "갈라지고 또 갈라짐"; Fusion.LANCE -> "고드름 자리에 금"; Fusion.METEOR -> "뚫을수록 커짐" }
