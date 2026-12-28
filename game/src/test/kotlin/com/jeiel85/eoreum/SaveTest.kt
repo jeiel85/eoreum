@@ -1,16 +1,8 @@
 package com.jeiel85.eoreum
 
-import com.jeiel85.eoreum.core.Breaks
-import com.jeiel85.eoreum.core.Card
-import com.jeiel85.eoreum.core.FINDS
-import com.jeiel85.eoreum.core.Fusion
-import com.jeiel85.eoreum.core.Gear
-import com.jeiel85.eoreum.core.Run
-import com.jeiel85.eoreum.core.Save
+import com.jeiel85.eoreum.core.*
 import com.jeiel85.eoreum.view.Words
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 class SaveTest {
@@ -46,5 +38,25 @@ class SaveTest {
     }
     @Test fun `no ad before the second run is over, nor soon after another`() {
         val b = Breaks(); assertFalse(b.due(1000)); b.finished(); assertFalse(b.due(1000)); b.finished(); assertTrue(b.due(1000)); b.shown(1000); assertFalse(b.due(1179)); assertTrue(b.due(1180))
+    }
+
+    /** Throws this way and that until the volley is over. */
+    private fun volley(r: Run, dice: kotlin.random.Random) { var t = 0f; while (r.top != r.goal && t < 9f) { r.step(1 / 60f); t += 1 / 60f }; r.fire(dice.nextFloat() * 2f - 1f); while ((r.phase == Phase.FLY || r.phase == Phase.FREED) && t < 90f) { r.step(1 / 60f); t += 1 / 60f }; r.events.clear() }
+
+    @Test fun `a run goes on from where its glacier began or ended`() {
+        var freed = 0; var crushed = 0
+        for (seed in 1..10) {
+            val r = Run(seed, Deck(), IntArray(Gear.entries.size) { minOf(seed % 3, Gear.entries[it].most) }); val dice = kotlin.random.Random(seed); var seen = ""; var n = 0
+            fun same() { val q = Run.read(r.mark)!!; assertEquals(r.mark, q.mark); assertEquals(r.phase, q.phase); assertEquals(r.stage, q.stage); assertEquals(r.mood, q.mood); assertEquals(r.score, q.score); assertEquals(r.haul, q.haul); assertEquals(r.gained, q.gained); assertEquals(r.gauge, q.gauge, .01f); assertEquals(r.stand, q.stand, .01f); assertEquals(r.power, q.power, 0f); assertEquals(r.deck.fused, q.deck.fused); assertEquals(q.offer(), Run.read(r.mark)!!.offer())
+                if (r.phase == Phase.AIM) { assertEquals(r.count, q.count); assertEquals(r.top, q.top, 0f); assertArrayEquals("the same glacier", r.ice.kind, q.ice.kind); assertArrayEquals(r.ice.item, q.ice.item); assertArrayEquals(r.ice.hp, q.ice.hp, 0f) } }
+            while (r.stage < 6 && r.phase != Phase.CRUSHED && n++ < 120) { if (r.mark != seen) { seen = r.mark; same() }; volley(r, dice); if (r.phase == Phase.CLEAR) { freed++; same(); r.deck.take(r.offer().first()); r.next() } }
+            if (r.phase == Phase.CRUSHED) { crushed++; same(); val q = Run.read(r.mark)!!; assertTrue(q.low > Rules.LINE); q.revive(); assertEquals(Phase.AIM, q.phase); assertTrue("room to play in: ${q.low}", q.low <= Rules.LINE - 3f); assertTrue(q.ready); volley(q, dice); assertNotEquals(Phase.CRUSHED, q.phase) }
+        }
+        assertTrue("freed $freed", freed > 5); assertTrue("crushed $crushed", crushed > 0)
+    }
+    @Test fun `a line of a run that makes no sense is not believed`() {
+        val good = Run(7).mark; assertNotNull(Run.read(good)); val p = good.split(";")
+        fun with(i: Int, v: String) = p.toMutableList().also { it[i] = v }.joinToString(";")
+        for (bad in listOf("", "x", "$good;1", with(0, "2"), with(1, "-4"), with(2, "0"), with(2, "x"), with(3, "3"), with(4, "-1"), with(6, "5"), with(8, "5"), with(15, "0,0"), with(15, p[15].replaceFirst("0", "99")), with(16, p[16] + ",0"), with(17, p[17].replaceFirst("0", "2")))) assertNull(bad, Run.read(bad))
     }
 }

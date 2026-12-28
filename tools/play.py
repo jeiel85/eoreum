@@ -107,7 +107,7 @@ def game():
     sh(f"input swipe {W // 2} {round(H * .6)} {W // 2} {round(H * .93)} 250"); time.sleep(.6); assert run()[1] == "0", run()
     sh("input keyevent 4"); screen("PLAY PAUSE"); shot("pause"); press("계속하기"); screen("PLAY NONE")
     sh("input keyevent 3"); time.sleep(1.5); start(); screen("PLAY PAUSE", 15); press("계속하기"); screen("PLAY NONE"); say("pausing, leaving and coming back work")
-    ways = [430, -430, 250, -250, 0, 500, -500, 120, -120, 340, -340]; n = 0
+    again = 0; ways = [430, -430, 250, -250, 0, 500, -500, 120, -120, 340, -340]; n = 0
     while last("screen") == "screen PLAY NONE" and n < 40:
         throw(ways[n % len(ways)]); n += 1
         if n == 2: shot("thrown")
@@ -115,10 +115,13 @@ def game():
         if run()[2] == "CRUSHED": screen("PLAY CRUSHED", 12); break
     say(f"after {n} throws: {last('screen')}, {last('run')}; the ice is drawn {last('grain') or 'as fine as the screen'}")
     if last("screen") == "screen PLAY CARDS":
-        time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); lose(40)
+        time.sleep(1.5); shot("cards"); say(f"took {pick()}"); until("the second glacier", lambda: run()[0] == "2", 10); time.sleep(1.5)
+        # The system closes the game: the run is still there, before the same glacier and with the card that was taken.
+        was = kept("run"); assert was and was.split(";")[2] == "2", was; low = run()[6]; again = len(lines); sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); until("the run to be offered", lambda: "이어 하기" in places(), 8); shot("left"); press("이어 하기"); screen("PLAY NONE")
+        until("the second glacier once more", lambda: any(l.startswith("run 2 0 AIM") for l in lines[again:]), 40); assert kept("run") == was and run()[6] == low, (was, kept("run"), low, run()); say("a run the system has closed goes on"); lose(40)
     time.sleep(.6); shot("crushed")
     # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the run goes on.
-    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
+    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines[again:]), 40); say(last("ads reward"))
     if "이어 하기" in places():
         press("이어 하기"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
         end = time.time() + 75
@@ -133,9 +136,9 @@ def game():
             screen("PLAY NONE", 15); shot("revived"); lose(40, "RESULT")
         else: screen("PLAY CRUSHED", 15); press("끝내기")
     else: press("끝내기")
-    screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
+    screen("PLAY RESULT", 15); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert not kept("run"), kept("run"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
     press("다시 하기"); screen("PLAY NONE", 20); throw(300); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
-    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
+    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); until("the run to be offered", lambda: "이어 하기" in places(), 8); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 

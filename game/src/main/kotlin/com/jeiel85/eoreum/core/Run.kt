@@ -101,26 +101,34 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
     private var dirty = false
     private var finale = 0f
     private var rest = 0f
+    private var plus = 0
+    private var plusThen = 0
+    private var fishThen = 0
 
     val power get() = Rules.DAMAGE * (1f + .35f * deck[Card.POWER]) * (1f + .06f * has(Gear.MITTEN))
     val need get() = Rules.GAUGE + Rules.GAUGE_STAGE * stage
     val ready get() = gauge >= need
     val low: Float get() { for (r in ice.rows - 1 downTo 0) for (c in 0 until COLS) if (ice.solid(c, r)) return top + r + 1; return top }
 
+    /** The run as one line, written where a glacier begins and where it ends. It is what is left of it when the system closes the game: `1;seed;glacier;0 begun, 1 freed, 2 crushed;score;fish;of them from here;snowballs found;of them here;gauge and place of the camp in thousandths;throws;largest fall;broken;hits;gear,…;cards,…;fusions (0 or 1),…`. */
+    var mark = ""; private set
+    private fun note() { mark = listOf(1, seed, stage, if (phase == Phase.CLEAR) 1 else if (phase == Phase.CRUSHED) 2 else 0, score, fish, haul, plus, gained, (gauge * 1000).toInt(), (stand * 1000).toInt(), throws, bestDrop, broken, hits, gear.joinToString(","), deck.level.joinToString(","), Fusion.entries.joinToString(",") { if (deck.has(it)) "1" else "0" }).joinToString(";") }
+    /** Whether the glacier that crushed the camp is a whole one again (read from a line): then it goes back to where it began, not a few rows. */
+    private var whole = false
+
     init { count = Rules.BALLS + extra; next() }
 
     fun next() {
         stage++
+        // (Each glacier but the first has dice of its own, so that a run that is gone on with later finds the very same one.)
+        if (stage > 1) rng = Random(seed * 31 + stage)
         mood = Mood.of(stage, rng); ice = carve(stage, rng, mood)
         top = -(ice.rows - Rules.SHOWN).toFloat(); goal = top
         balls.clear(); lances.clear(); pieces.clear()
         throws = 0; combo = 0; wave = -1f; phase = Phase.AIM; waiting = 0; plusThen = plus; fishThen = fish
         gauge = max(gauge, need * .12f * has(Gear.BOOTS))
-        count = Rules.BALLS + extra + deck[Card.MORE] * Rules.MORE + plus
+        count = Rules.BALLS + extra + deck[Card.MORE] * Rules.MORE + plus; note()
     }
-    private var plus = 0
-    private var plusThen = 0
-    private var fishThen = 0
     /** Fish of this stage alone. */
     val haul get() = fish - fishThen
     val gained get() = plus - plusThen
@@ -153,7 +161,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
 
     fun revive() {
         if (phase != Phase.CRUSHED) return
-        goal = min(goal, goal - 5f); top = goal; gauge = need; phase = Phase.AIM
+        goal = if (whole) -(ice.rows - Rules.SHOWN).toFloat() else goal - 5f; whole = false; top = goal; gauge = need; phase = Phase.AIM
     }
 
     fun step(dt: Float) {
@@ -179,7 +187,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         goal += rows
         events += Event.Down(rows)
         phase = if (lowest + rows > Rules.LINE + .01f) Phase.CRUSHED else Phase.AIM
-        if (phase == Phase.CRUSHED) events += Event.Crushed else if (lowest + rows + Rules.creep(stage) > Rules.LINE + .01f) events += Event.Danger
+        if (phase == Phase.CRUSHED) { events += Event.Crushed; note() } else if (lowest + rows + Rules.creep(stage) > Rules.LINE + .01f) events += Event.Danger
     }
 
     private fun emit(dt: Float) {
@@ -458,7 +466,7 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
             if (i == null) {
                 if (balls.isNotEmpty() || pieces.isNotEmpty()) return
                 val bonus = max(0, 8 - throws) * 100
-                score += bonus; phase = Phase.CLEAR; events += Event.Clear(stage, throws, bonus); return
+                score += bonus; phase = Phase.CLEAR; events += Event.Clear(stage, throws, bonus); note(); return
             }
             val x = i % COLS + .5f; val y = top + i / COLS + .5f
             if (ice.item[i] == Item.FISH) catch(1, x, y)
@@ -472,5 +480,21 @@ class Run(val seed: Int, val deck: Deck = Deck(), private val gear: IntArray = I
         o.rng = Random(rng.nextInt()); o.stage = stage; o.mood = mood; o.ice = ice.copy(); o.top = top; o.goal = goal; o.stand = stand; o.count = count; o.plus = plus
         o.gauge = gauge; o.throws = throws; o.score = score; o.phase = phase; o.fish = fish; o.hits = hits
         return o
+    }
+
+    companion object {
+        /** The run that wrote this line, standing where it stood then: before a whole glacier, or at the end of one. Null where the line makes no sense. */
+        fun read(line: String): Run? {
+            val p = line.split(";"); if (p.size != 18 || p[0] != "1") return null
+            val n = p.subList(1, 15).map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: return null }; if (n[1] !in 1..9999 || n[2] > 2 || n[5] > n[4] || n[7] > n[6]) return null
+            fun numbers(s: String, most: List<Int>) = s.split(",").map { it.toIntOrNull() ?: -1 }.takeIf { it.size == most.size && it.indices.all { i -> it[i] in 0..most[i] } }
+            val gear = numbers(p[15], Gear.entries.map { it.most }) ?: return null; val cards = numbers(p[16], Card.entries.map { it.most }) ?: return null; val fused = numbers(p[17], Fusion.entries.map { 1 }) ?: return null
+            val deck = Deck(); cards.forEachIndexed { i, v -> deck.level[i] = v }; Fusion.entries.forEachIndexed { i, f -> if (fused[i] == 1) deck.fused += f }
+            val r = Run(n[0], deck, gear.toIntArray()); r.plus = n[6]; r.fish = n[4]; r.gauge = n[8] / 1000f; if (n[1] > 1) { r.stage = n[1] - 1; r.next() }
+            r.plusThen = n[6] - n[7]; r.fishThen = n[4] - n[5]; r.score = n[3]; r.gauge = n[8] / 1000f; r.stand = (n[9] / 1000f).coerceIn(.6f, COLS - .6f); r.throws = n[10]; r.bestDrop = n[11]; r.broken = n[12]; r.hits = n[13]
+            if (n[2] == 1) { r.phase = Phase.CLEAR; for (i in r.ice.kind.indices) r.ice.clear(i) }
+            if (n[2] == 2) { r.phase = Phase.CRUSHED; r.whole = true; r.goal += kotlin.math.ceil(Rules.LINE + .1f - r.low); r.top = r.goal }
+            r.note(); return r
+        }
     }
 }

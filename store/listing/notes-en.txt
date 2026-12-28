@@ -1,1 +1,2 @@
-Made the ice lighter to draw, so that slower phones keep up.
+Your expedition is now kept. If the game is closed while you take a call or use another app, "이어 하기" (Continue) on the title takes you back to the beginning of that glacier, with your score and your cards.
+On slower phones the ice is drawn a little coarser, so that the game keeps moving smoothly.
